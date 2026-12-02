@@ -1,0 +1,635 @@
+package pmca.superapp.modes;
+
+import android.view.SurfaceHolder;
+
+import pmca.superapp.camera.CameraBackend;
+import pmca.superapp.camera.CameraMath;
+import pmca.superapp.camera.Caps;
+import pmca.superapp.core.Flat;
+import pmca.superapp.core.ProfileStore;
+import pmca.superapp.core.Recipe;
+import pmca.superapp.core.Sequencer;
+import pmca.superapp.platform.DisplayControl;
+import pmca.superapp.ui.CleanHdmi;
+import pmca.superapp.ui.KeyMap.Action;
+import pmca.superapp.ui.Menu;
+import pmca.superapp.ui.Navigator;
+
+import java.io.File;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Set;
+
+/**
+ * Key-flow and sequence tests on the plain JVM: the real menu pages and programs, driven through
+ * the Navigator with key actions, against an in-memory camera and a virtual clock.
+ * (android.jar is on the classpath only so SurfaceHolder resolves; nothing android runs.)
+ */
+public final class ModeTests {
+
+    // ---------------------------------------------------------------- virtual clock
+
+    static final class Clock implements Sequencer.Clock {
+        long t, seq;
+        final PriorityQueue<long[]> q = new PriorityQueue<long[]>(11, new java.util.Comparator<long[]>() {
+            public int compare(long[] a, long[] b) { return a[0] != b[0] ? Long.compare(a[0], b[0]) : Long.compare(a[1], b[1]); }
+        });
+        final Map<Long, Runnable> tasks = new LinkedHashMap<Long, Runnable>();
+        final Map<Runnable, Long> ids = new LinkedHashMap<Runnable, Long>();
+        public long now() { return t; }
+        public void post(Runnable r, long d) { long id = seq++; q.add(new long[]{t + Math.max(0, d), id}); tasks.put(id, r); ids.put(r, id); }
+        public void cancel(Runnable r) { Long id = ids.remove(r); if (id != null) tasks.remove(id); }
+        void runFor(long ms) {
+            long until = t + ms;
+            while (!q.isEmpty() && q.peek()[0] <= until) {
+                long[] e = q.poll();
+                Runnable r = tasks.remove(e[1]);
+                if (r == null) continue;
+                t = e[0];
+                r.run();
+            }
+            t = until;
+        }
+    }
+
+    // ---------------------------------------------------------------- in-memory camera
+
+    static final class MemCam implements CameraBackend {
+        final Clock clk;
+        final Caps caps = new Caps();
+        final Map<String, String> p = new LinkedHashMap<String, String>();
+        final Set<String> touched = new HashSet<String>();
+        final List<String> log = new ArrayList<String>();
+        int shutterIdx = 18, focus = 50, focusMax = 100, shutterApplied;
+        boolean held, builtinRunning;
+        ShotCallback bulbCb;
+        long bulbStartedAt;
+
+        MemCam(Clock c) {
+            clk = c;
+            p.put("color-mode", "standard"); p.put("contrast", "0"); p.put("saturation", "0");
+            p.put("whitebalance", "auto"); p.put("light-balance-for-white-balance", "0");
+            p.put("exposure-compensation", "0"); p.put("focus-mode", "auto");
+            caps.colorModes.addAll(Arrays.asList("standard", "neutral", "mono"));
+            caps.whiteBalances.addAll(Arrays.asList("auto", "color-temp"));
+            caps.pictureEffects.addAll(Arrays.asList("off", "toy-camera"));
+            caps.expComp = new Caps.Range(-15, 15);
+            caps.extraRanges.put("pe-toy-camera-tuning", new Caps.Range(-3, 3));
+            caps.extraRanges.put("color-depth-red", new Caps.Range(-7, 7));
+            caps.extraValues.put("pe-toy-camera-effect", Arrays.asList("normal", "cool", "warm"));
+            p.put("picture-effect", "off");
+            p.put("pe-toy-camera-effect", "normal");
+            caps.droModes.addAll(Arrays.asList("off", "auto"));
+            caps.contrast = new Caps.Range(-3, 3);
+            caps.saturation = new Caps.Range(-3, 3);
+            caps.wbAB = new Caps.Range(-7, 7);
+            caps.focusShift = true;
+            caps.focusShiftStep = new Caps.Range(-7, 7);
+        }
+        public String name() { return "mem"; }
+        public void open() {}
+        public void attachPreview(SurfaceHolder h) {}
+        public void close() {}
+        public Caps caps() { return caps; }
+        public void setDirectShutter(boolean on) {}
+        public String flatten() { return Flat.join(p); }
+        public int write(Map<String, String> kv) { p.putAll(kv); touched.addAll(kv.keySet()); return kv.size(); }
+        public Set<String> touchedKeys() { return touched; }
+        public Recipe readRecipe() {
+            Map<String, String> m = new LinkedHashMap<String, String>();
+            for (String k : Recipe.KEYS) if (p.containsKey(k)) m.put(k, p.get(k));
+            return Recipe.fromMap(m);
+        }
+        public void applyRecipe(Recipe r) { write(r.toMap()); }
+        public void takePicture(final ShotCallback cb) {
+            log.add("shot t=" + clk.now() + " ev=" + p.get("exposure-compensation") + " ss=" + CameraMath.formatShutter(getShutterSpeed()) + " f=" + focus);
+            clk.post(new Runnable() { public void run() { cb.onShot(true); } }, 300);
+        }
+        public void bulbStart(ShotCallback cb) { held = true; bulbCb = cb; bulbStartedAt = clk.now(); }
+        public void bulbStop() {
+            if (!held) return;
+            held = false;
+            log.add("bulb " + (clk.now() - bulbStartedAt) + "ms");
+            final ShotCallback cb = bulbCb;
+            clk.post(new Runnable() { public void run() { cb.onShot(true); } }, 100);
+        }
+        public boolean shiftFocus(int s) {
+            if (focus + s < 0 || focus + s > focusMax) return false;
+            focus += s;
+            return true;
+        }
+        public int getExposureCompensation() { return Integer.parseInt(p.get("exposure-compensation")); }
+        public void setExposureCompensation(int i) { Map<String, String> m = new LinkedHashMap<String, String>(); m.put("exposure-compensation", String.valueOf(i)); write(m); }
+        public void adjustShutterSpeed(int th) { shutterIdx = Math.min(CameraMath.SHUTTER.length, Math.max(0, shutterIdx + th)); }
+        public int[] getShutterSpeed() { return shutterIdx >= CameraMath.SHUTTER.length ? new int[]{CameraMath.BULB_NUM, 1} : CameraMath.SHUTTER[shutterIdx]; }
+        public int inhibition() { return 0; }
+        public void setHistogramListener(HistogramListener l) {}
+        public void startBuiltinInterval(int ms, IntervalListener l) { builtinRunning = true; log.add("builtin start " + ms); l.onStarted(true); }
+        public void stopBuiltinInterval() { if (builtinRunning) log.add("builtin stop t=" + clk.now()); builtinRunning = false; }
+        public Map<String, String> debugParams() { return p; }
+        int focalRaw = 16, apX100 = 280;
+        public int focalLengthRaw() { return focalRaw; }
+        public void setLensListener(Runnable r) {}
+        public int apertureX100() { return apX100; }
+    }
+
+    // ---------------------------------------------------------------- host
+
+    static final class TestHost implements Host {
+        final Clock clk = new Clock();
+        final MemCam cam = new MemCam(clk);
+        final ProfileStore profiles;
+        final Sequencer seq = new Sequencer(clk);
+        final List<String> toasts = new ArrayList<String>();
+        final Navigator nav = new Navigator(new Navigator.View() {
+            public void show(Menu.Page p) {}
+            public void setPanelVisible(boolean v) {}
+        });
+        String finished;
+        boolean keep, lastDim;
+
+        TestHost() throws Exception {
+            File d = new File(System.getProperty("java.io.tmpdir"), "superapp-mt-" + System.nanoTime());
+            d.mkdirs();
+            profiles = new ProfileStore(new File(d, "p.txt"));
+            Menu.Page root = new Menu.Page("root");
+            final Host h = this;
+            root.add(new Menu.ActionItem("Recipe", null, new Runnable() { public void run() { h.push(RecipeMode.page(h)); } }));
+            root.add(new Menu.ActionItem("Profiller", null, new Runnable() { public void run() { h.push(ProfilesMode.page(h)); } }));
+            SequenceModes.addTo(root, this, cam.caps);
+            nav.reset(root);
+        }
+        public CameraBackend camera() { return cam; }
+        public ProfileStore profiles() { return profiles; }
+        public void settingsWritten() {}
+        public void push(Menu.Page p) { nav.push(p); }
+        public void pop() { nav.pop(); }
+        public void refresh() {}
+        public void toast(String m) { toasts.add(m); }
+        public void run(String title, Sequencer.Program p, long timeout, boolean dim) {
+            finished = null;
+            lastDim = dim;
+            seq.stepTimeout(timeout).start(p, new Sequencer.Listener() {
+                public void onProgress(int i, int t, String l) {}
+                public void onFinished(boolean ok, String m) { finished = (ok ? "ok: " : "fail: ") + m; }
+            });
+        }
+        public boolean keepOnExit() { return keep; }
+        public void setKeepOnExit(boolean k) { keep = k; }
+
+        void keys(Action... as) { for (Action a : as) nav.handle(a); }
+
+        /** Moves the cursor to the item with this label (via DOWN presses). */
+        void select(String label) {
+            Menu.Page p = nav.top();
+            for (int i = 0; i < p.items.size() + 1; i++) {
+                if (p.selected() != null && p.selected().label.equals(label)) return;
+                nav.handle(Action.DOWN);
+            }
+            throw new AssertionError("no item '" + label + "' on " + p.title);
+        }
+    }
+
+    // ---------------------------------------------------------------- harness
+
+    static void eq(Object exp, Object got, String what) {
+        if (exp == null ? got != null : !exp.equals(got)) throw new AssertionError(what + ": expected <" + exp + "> got <" + got + ">");
+    }
+
+    static void ok(boolean c, String what) { if (!c) throw new AssertionError(what); }
+
+    public static void main(String[] a) throws Exception {
+        int n = 0, fail = 0;
+        for (Method m : ModeTests.class.getDeclaredMethods()) {
+            if (!m.getName().startsWith("test")) continue;
+            n++;
+            resetStatics();
+            try {
+                m.invoke(null);
+                System.out.println("  ok   " + m.getName());
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                fail++;
+                System.out.println("  FAIL " + m.getName() + ": " + e.getCause());
+            }
+        }
+        System.out.println(n + " tests, " + fail + " failed");
+        System.exit(fail == 0 ? 0 : 1);
+    }
+
+    static void resetStatics() {
+        SequenceModes.ivInterval = 4; SequenceModes.ivCount = 6; SequenceModes.ivDelay = 0; SequenceModes.ivBuiltin = false;
+        SequenceModes.fsCount = 3; SequenceModes.fsStep = 1; SequenceModes.fsSettle = 2; SequenceModes.fsFar = true; SequenceModes.fsSetMf = true;
+        SequenceModes.brCount = 0; SequenceModes.brStep = 2; SequenceModes.brShutter = false;
+        SequenceModes.buDur = 4; SequenceModes.buRepeat = 0; SequenceModes.buGap = 1;
+        SequenceModes.dimScreen = false;
+        AstroMode.focalIdx = 0; AstroMode.fIdx = 0; AstroMode.npfRule = true;
+    }
+
+    // ---------------------------------------------------------------- tests: key flow
+
+    static void testRecipeEditByKeys() throws Exception {
+        TestHost h = new TestHost();
+        h.select("Recipe");
+        h.keys(Action.ENTER);
+        eq("Recipe (renk)", h.nav.top().title, "opened recipe page");
+        h.select("Kontrast");
+        h.keys(Action.RIGHT, Action.DIAL_CW, Action.RIGHT, Action.RIGHT); // +4 requested, max is 3
+        eq("3", h.cam.p.get("contrast"), "contrast clamped at max via keys");
+        h.select("Creative Style");
+        h.keys(Action.RIGHT);
+        eq("neutral", h.cam.p.get("color-mode"), "style cycled");
+        h.select("WB kaydırma A-B");
+        h.keys(Action.LEFT, Action.LEFT);
+        eq("-2", h.cam.p.get("light-balance-for-white-balance"), "AB shift");
+        h.keys(Action.MENU);
+        eq(1, h.nav.depth(), "back to root");
+        h.keys(Action.MENU);
+        ok(!h.nav.isVisible(), "MENU at root hides the panel");
+        h.keys(Action.LEFT);
+        eq("-2", h.cam.p.get("light-balance-for-white-balance"), "keys ignored while hidden");
+        h.keys(Action.MENU);
+        ok(h.nav.isVisible(), "MENU shows it again");
+    }
+
+    static void testProfileSaveAndLoadByKeys() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.p.put("color-mode", "mono");
+        h.cam.p.put("contrast", "2");
+        h.select("Profiller");
+        h.keys(Action.ENTER);
+        h.select("+ Şu anki ayarları kaydet");
+        h.keys(Action.ENTER);
+        eq(1, h.profiles.size(), "saved");
+        h.cam.p.put("color-mode", "standard");
+        h.cam.p.put("contrast", "0");
+        h.select("Profil 1");
+        h.keys(Action.ENTER);
+        eq("mono", h.cam.p.get("color-mode"), "loaded style");
+        eq("2", h.cam.p.get("contrast"), "loaded contrast");
+        h.keys(Action.RIGHT); // actions page
+        h.select("Sil");
+        h.keys(Action.ENTER);
+        eq(0, h.profiles.size(), "deleted");
+        eq("Profiller", h.nav.top().title, "back on list");
+    }
+
+    static void testStartersSkipUnsupportedValues() throws Exception {
+        TestHost h = new TestHost();
+        h.select("Profiller");
+        h.keys(Action.ENTER);
+        h.select("+ Başlangıç tariflerini ekle");
+        h.keys(Action.ENTER);
+        eq(pmca.superapp.core.Recipes.starters().size(), h.profiles.size(), "starters added");
+        h.select("Sıcak Portre"); // "portrait" not supported by this body
+        h.keys(Action.ENTER);
+        eq("standard", h.cam.p.get("color-mode"), "unsupported style not written");
+        eq("2", h.cam.p.get("light-balance-for-white-balance"), "rest applied");
+        ok(h.toasts.get(h.toasts.size() - 1).contains("yok"), "warned: " + h.toasts);
+    }
+
+    static void testRecipeExtrasByKeys() throws Exception {
+        TestHost h = new TestHost();
+        h.select("Recipe");
+        h.keys(Action.ENTER);
+        h.select("Pozlama telafisi");
+        h.keys(Action.RIGHT, Action.RIGHT, Action.RIGHT);
+        eq("3", h.cam.p.get("exposure-compensation"), "+1 EV");
+        eq("+1.0 EV", h.nav.top().selected().value(), "shown in EV");
+        Menu.Page recipe = h.nav.top();
+        Menu.Item fx = null;
+        for (Menu.Item it : recipe.items) if (it.label.equals("Efekt ayarları")) fx = it;
+        ok(fx != null && !fx.enabled(), "effect options disabled while effect is off");
+        h.select("Picture Effect");
+        h.keys(Action.RIGHT);
+        eq("toy-camera", h.cam.p.get("picture-effect"), "effect on");
+        ok(fx.enabled(), "options enabled for toy-camera");
+        h.select("Efekt ayarları");
+        h.keys(Action.ENTER);
+        eq("Efekt: toy-camera", h.nav.top().title, "options page");
+        h.select("Ton");
+        h.keys(Action.RIGHT, Action.RIGHT);
+        eq("warm", h.cam.p.get("pe-toy-camera-effect"), "tone chosen");
+        h.select("Ayar");
+        h.keys(Action.LEFT);
+        eq("-1", h.cam.p.get("pe-toy-camera-tuning"), "tuning");
+        h.keys(Action.MENU);
+        h.select("Renk derinliği");
+        h.keys(Action.ENTER);
+        h.select("Kırmızı");
+        h.keys(Action.RIGHT);
+        eq("1", h.cam.p.get("color-depth-red"), "red depth");
+        eq(1, h.nav.top().items.size(), "only channels the body reports");
+    }
+
+    // ---------------------------------------------------------------- tests: 03 §4 additions
+
+    static void testMinShutterByKeys() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.caps.autoShutterLowLimit = true;
+        h.cam.p.put("auto-shutter-low-limit", String.valueOf(CameraMath.MIN_SHUTTER_RAW[18])); // 1/60
+        h.keys(Action.ENTER);                       // Recipe
+        h.select("ISO AUTO min. enstantane");
+        eq("1/60", h.nav.top().selected().value(), "shown as shutter");
+        h.keys(Action.LEFT, Action.LEFT, Action.LEFT, Action.LEFT, Action.LEFT, Action.LEFT); // 6 thirds faster
+        eq(String.valueOf(CameraMath.MIN_SHUTTER_RAW[12]), h.cam.p.get("auto-shutter-low-limit"), "raw table value written");
+        eq("1/250", h.nav.top().selected().value(), "label follows");
+        ok(h.cam.touched.contains("auto-shutter-low-limit"), "SessionGuard will restore it");
+    }
+
+    static void testMinShutterHiddenWhenUnsupported() throws Exception {
+        TestHost h = new TestHost();
+        h.keys(Action.ENTER);
+        for (Menu.Item it : h.nav.top().items) ok(!it.label.startsWith("ISO AUTO"), "hidden without support");
+    }
+
+    static final class SaverUi implements pmca.superapp.ui.ScreenSaver.Ui {
+        int wakes, unavailable;
+        public void onWake() { wakes++; }
+        public void onUnavailable() { unavailable++; }
+    }
+
+    static void testScreenSaverDarkWakeAndRestore() {
+        Clock clk = new Clock();
+        Disp d = new Disp();
+        SaverUi ui = new SaverUi();
+        pmca.superapp.ui.ScreenSaver s = new pmca.superapp.ui.ScreenSaver(clk, d, ui);
+        eq(false, s.onKey(), "idle: key not consumed");
+        s.start();
+        clk.runFor(4000);
+        eq(false, d.off, "still lit before 5 s");
+        eq(false, s.onKey(), "lit: key not consumed, countdown restarts");
+        clk.runFor(4000);
+        eq(false, d.off, "countdown restarted");
+        clk.runFor(1500);
+        eq(true, d.off, "dark after 5 s");
+        eq(true, s.onKey(), "dark: key consumed (must not stop the sequence)");
+        eq(false, d.off, "woke");
+        eq(1, ui.wakes, "status shown");
+        clk.runFor(5001);
+        eq(true, d.off, "dark again");
+        s.stop();
+        eq(false, d.off, "stop always turns the screen on");
+        clk.runFor(10000);
+        eq(false, d.off, "no late off after stop");
+    }
+
+    static void testScreenSaverSkipsHdmi() {
+        Clock clk = new Clock();
+        Disp d = new Disp();
+        d.hdmi = true;
+        SaverUi ui = new SaverUi();
+        pmca.superapp.ui.ScreenSaver s = new pmca.superapp.ui.ScreenSaver(clk, d, ui);
+        s.start();
+        clk.runFor(6000);
+        eq(0, d.offCalls, "HDMI picture kept");
+        eq(1, ui.unavailable, "user told");
+        eq(false, s.onKey(), "disarmed");
+    }
+
+    static void testDimFlagReachesRun() throws Exception {
+        TestHost h = new TestHost();
+        h.keys(Action.DOWN, Action.DOWN, Action.ENTER); // Interval page (root: Recipe, Profiller, Interval)
+        h.select(pmca.superapp.ui.Strings.DIM_SCREEN);
+        h.keys(Action.RIGHT);
+        eq(true, SequenceModes.dimScreen, "toggled");
+        h.select(pmca.superapp.ui.Strings.START);
+        h.keys(Action.ENTER);
+        eq(true, h.lastDim, "interval runs dimmed");
+        h.seq.stop();
+        SequenceModes.startBracket(h, h.cam.caps);
+        eq(false, h.lastDim, "bracket never dims");
+        h.seq.stop();
+    }
+
+    static void testAstroRulesAndTransfer() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.caps.pictureWidthPx = 6000;
+        double npf = AstroMode.maxSeconds(h.cam);            // 16 mm f/2.8 from the lens
+        ok(npf > 13 && npf < 14, "NPF " + npf);
+        AstroMode.npfRule = false;
+        ok(Math.abs(AstroMode.maxSeconds(h.cam) - 500.0 / 24) < 1e-9, "500 rule");
+        AstroMode.npfRule = true;
+        h.cam.apX100 = 0;                                    // no aperture: 500 rule fallback
+        ok(Math.abs(AstroMode.maxSeconds(h.cam) - 500.0 / 24) < 1e-9, "fallback");
+        h.cam.apX100 = 280;
+        h.cam.focalRaw = 0;                                  // manual lens
+        eq(0.0, AstroMode.maxSeconds(h.cam), "needs focal length");
+        AstroMode.toBulb(h);
+        ok(h.toasts.get(h.toasts.size() - 1).contains("odak"), "asks for focal length");
+        AstroMode.focalIdx = java.util.Arrays.binarySearch(new int[]{0, 7, 8, 10, 12, 14}, 14); // 14 mm by hand
+        eq(14, AstroMode.FOCAL_MM[AstroMode.focalIdx], "manual focal");
+        AstroMode.toBulb(h);                                 // NPF 14 mm f/2.8 ≈ 15.4 s → 15 s
+        eq(15, SequenceModes.BULB_S[SequenceModes.buDur], "bulb duration");
+        eq(pmca.superapp.ui.Strings.BULB, h.nav.top().title, "bulb page opened");
+        AstroMode.toInterval(h);                             // camera 1/60 → 15"
+        eq("15\"", CameraMath.formatShutter(h.cam.getShutterSpeed()), "shutter set");
+        eq(20, SequenceModes.INTERVAL_S[SequenceModes.ivInterval], "interval ≥ exposure + 2 s");
+    }
+
+    static void testAstroFocusFar() throws Exception {
+        TestHost h = new TestHost();
+        AstroMode.focusFar(h);
+        h.clk.runFor(60000);
+        eq("manual", h.cam.p.get("focus-mode"), "MF");
+        eq(h.cam.focusMax, h.cam.focus, "far end");
+        ok(h.finished != null && h.finished.startsWith("ok"), "finished " + h.finished);
+    }
+
+    // ---------------------------------------------------------------- tests: clean HDMI
+
+    static final class Disp implements DisplayControl {
+        boolean hdmi, graphics = true, refuse, off, refuseOff;
+        int offCalls;
+        public String activeDevice() { return hdmi ? HDMI : (off ? NONE : PANEL); }
+        public boolean hdmiConnected() { return hdmi; }
+        public boolean setHdmiGraphics(boolean on) { if (refuse) return false; graphics = on; return true; }
+        public void setListener(Listener l) {}
+        public boolean setScreenOff(boolean o) {
+            if (o && (hdmi || refuseOff)) return false;
+            if (o) offCalls++;
+            off = o;
+            return true;
+        }
+        public boolean isScreenOff() { return off; }
+        public boolean setRollListener(RollListener l) { return false; }
+        public void release() { off = false; }
+    }
+
+    static final class Layers implements CleanHdmi.Ui {
+        boolean hud = true, menu = true, toasts = true, apo = true;
+        final List<String> msgs = new ArrayList<String>();
+        public void setHudVisible(boolean v) { hud = v; }
+        public void setMenuVisible(boolean v) { menu = v; }
+        public void setToastsEnabled(boolean v) { toasts = v; }
+        public void setAutoPowerOff(boolean e) { apo = e; }
+        public void toast(String m) { msgs.add(m); }
+    }
+
+    static void testCleanHdmiAutoAndKeys() {
+        Disp d = new Disp();
+        Layers ui = new Layers();
+        CleanHdmi c = new CleanHdmi(ui, d);
+        c.onDisplayChanged(true);
+        ok(!c.isActive(), "nothing without HDMI");
+        d.hdmi = true;
+        c.onDisplayChanged(true);
+        ok(c.isActive(), "auto on plug-in");
+        ok(!ui.hud && !ui.menu && !ui.toasts && !ui.apo, "everything hidden, APO off");
+        ok(c.onKey(Action.C1) && c.isActive(), "other keys swallowed");
+        ok(c.onKey(Action.MENU), "MENU consumed");
+        ok(!c.isActive() && ui.hud && ui.menu && ui.toasts && ui.apo, "restored, menu back");
+        c.enter(false);
+        d.hdmi = false;
+        c.onDisplayChanged(false);
+        ok(!c.isActive() && !ui.menu, "unplug exits, menu stays hidden as before");
+        c.auto = false;
+        d.hdmi = true;
+        c.onDisplayChanged(true);
+        ok(!c.isActive(), "auto off respected");
+    }
+
+    static void testCleanHdmiOnlyAndFallback() {
+        Disp d = new Disp();
+        Layers ui = new Layers();
+        CleanHdmi c = new CleanHdmi(ui, d);
+        c.method = CleanHdmi.Method.HDMI_ONLY;
+        c.enter(true);
+        ok(!d.graphics && ui.hud && ui.menu, "HDMI layer off, LCD UI kept");
+        ok(!c.onKey(Action.UP), "LCD menu keeps working");
+        c.exit();
+        ok(d.graphics, "HDMI layer back on");
+        d.refuse = true;
+        c.enter(true);
+        eq(CleanHdmi.Method.ALL, c.activeMethod(), "falls back to ALL");
+        ok(!ui.hud, "hidden in fallback");
+    }
+
+    // ---------------------------------------------------------------- tests: sequences
+
+    static void testIntervalSoftware() throws Exception {
+        TestHost h = new TestHost();
+        SequenceModes.ivInterval = 1;  // 2 s
+        SequenceModes.ivCount = 1;     // 5 frames
+        SequenceModes.ivDelay = 2;     // 5 s
+        h.select("Interval / time-lapse");
+        h.keys(Action.ENTER);
+        h.select("Başlat");
+        h.keys(Action.ENTER);
+        h.clk.runFor(60000);
+        eq(5, h.cam.log.size(), "5 shots " + h.cam.log);
+        ok(h.cam.log.get(0).startsWith("shot t=5000 "), "first after delay: " + h.cam.log.get(0));
+        ok(h.cam.log.get(4).startsWith("shot t=13000 "), "no drift: " + h.cam.log.get(4));
+        eq("ok: Tamamlandı", h.finished, "finished");
+    }
+
+    static void testIntervalStopRunsCleanly() throws Exception {
+        TestHost h = new TestHost();
+        SequenceModes.ivInterval = 1; SequenceModes.ivCount = 0; // endless
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(7000);
+        h.seq.stop();
+        int n = h.cam.log.size();
+        h.clk.runFor(20000);
+        eq(n, h.cam.log.size(), "no shots after stop");
+        eq("fail: Durduruldu", h.finished, "reported stopped");
+    }
+
+    static void testIntervalBuiltin() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.caps.builtinInterval = true;
+        h.cam.caps.builtinIntervalMs.addAll(Arrays.asList(1000, 5000, 10000));
+        SequenceModes.ivInterval = 6; // 10 s → nearest supported 10000
+        SequenceModes.ivCount = 1;    // 5 frames
+        SequenceModes.ivBuiltin = true;
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(100000);
+        eq("builtin start 10000", h.cam.log.get(0), "started with supported time");
+        eq("builtin stop t=50000", h.cam.log.get(1), "stopped after 5 x 10 s");
+        eq("ok: Tamamlandı", h.finished, "finished");
+    }
+
+    static void testFocusStackStopsAtLensEnd() throws Exception {
+        TestHost h = new TestHost();
+        SequenceModes.fsCount = 3; // 10 frames
+        SequenceModes.fsStep = 4;
+        h.cam.focusMax = 62;       // from 50: 54, 58, 62, then refused
+        SequenceModes.startFocusStack(h);
+        h.clk.runFor(60000);
+        eq("manual", h.cam.p.get("focus-mode"), "MF set");
+        eq(4, h.cam.log.size(), "stops one frame after the lens end " + h.cam.log);
+        ok(h.cam.log.get(3).endsWith("f=62"), h.cam.log.get(3));
+        eq("ok: Tamamlandı", h.finished, "ok");
+    }
+
+    static void testFocusStackFullRun() throws Exception {
+        TestHost h = new TestHost();
+        SequenceModes.fsCount = 1; // 5 frames
+        SequenceModes.fsStep = 2;
+        SequenceModes.fsFar = false;
+        SequenceModes.startFocusStack(h);
+        h.clk.runFor(60000);
+        eq(5, h.cam.log.size(), "5 frames");
+        ok(h.cam.log.get(4).endsWith("f=42"), "moved near: " + h.cam.log.get(4));
+    }
+
+    static void testBracketEvRestoresBase() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.p.put("exposure-compensation", "1");
+        SequenceModes.brCount = 1; // 5 frames
+        SequenceModes.brStep = 2;  // 1 EV = 3 index units
+        SequenceModes.startBracket(h, h.cam.caps);
+        h.clk.runFor(30000);
+        List<String> evs = new ArrayList<String>();
+        for (String s : h.cam.log) evs.add(s.replaceAll(".* ev=(-?\\d+).*", "$1"));
+        eq(Arrays.asList("1", "-2", "4", "-5", "7"), evs, "EV order around base");
+        eq("1", h.cam.p.get("exposure-compensation"), "base restored");
+    }
+
+    static void testBracketShutterRestores() throws Exception {
+        TestHost h = new TestHost();
+        SequenceModes.brShutter = true;
+        SequenceModes.brStep = 2; // 1 EV
+        SequenceModes.startBracket(h, h.cam.caps);
+        h.clk.runFor(30000);
+        List<String> ss = new ArrayList<String>();
+        for (String s : h.cam.log) ss.add(s.replaceAll(".* ss=(\\S+).*", "$1"));
+        eq(Arrays.asList("1/60", "1/125", "1/30"), ss, "shutter order");
+        eq(18, h.cam.shutterIdx, "shutter restored");
+    }
+
+    static void testBulbNeedsBulbThenRuns() throws Exception {
+        TestHost h = new TestHost();
+        SequenceModes.startBulb(h);
+        eq(null, h.finished, "not started outside BULB");
+        ok(h.toasts.get(0).contains("BULB"), "told the user");
+        h.select("Bulb zamanlayıcı");
+        h.keys(Action.ENTER);
+        h.select("Enstantane");
+        for (int i = 0; i < 40; i++) h.keys(Action.RIGHT);
+        ok(CameraMath.isBulb(h.cam.getShutterSpeed()), "reached BULB with keys");
+        SequenceModes.buDur = 1;    // 10 s
+        SequenceModes.buRepeat = 2; // 3 frames
+        SequenceModes.buGap = 1;    // 2 s
+        SequenceModes.startBulb(h);
+        h.clk.runFor(120000);
+        eq(Arrays.asList("bulb 10000ms", "bulb 10000ms", "bulb 10000ms"), h.cam.log, "three timed exposures");
+        eq("ok: Tamamlandı", h.finished, "ok");
+    }
+
+    static void testBulbStopReleasesShutter() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.shutterIdx = CameraMath.SHUTTER.length;
+        SequenceModes.buDur = 18; // 1 h
+        SequenceModes.startBulb(h);
+        h.clk.runFor(5000);
+        ok(h.cam.held, "holding");
+        h.seq.stop();
+        ok(!h.cam.held, "released on stop");
+    }
+}

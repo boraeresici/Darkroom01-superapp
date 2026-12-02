@@ -1,0 +1,553 @@
+package pmca.superapp.test;
+
+import pmca.superapp.camera.CameraMath;
+import pmca.superapp.camera.Caps;
+import pmca.superapp.core.Flat;
+import pmca.superapp.core.ProfileStore;
+import pmca.superapp.core.Recipe;
+import pmca.superapp.core.RecipeExtras;
+import pmca.superapp.core.Recipes;
+import pmca.superapp.core.Sequencer;
+import pmca.superapp.core.SessionGuard;
+import pmca.superapp.ui.Menu;
+
+import java.io.File;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import java.util.Set;
+
+/** Plain-JVM tests for everything that needs no camera. Run with test/run.sh. */
+public final class CoreTests {
+
+    // ---------------------------------------------------------------- tiny harness
+
+    static int failures;
+
+    static void eq(Object exp, Object got, String what) {
+        if (exp == null ? got != null : !exp.equals(got)) throw new AssertionError(what + ": expected <" + exp + "> got <" + got + ">");
+    }
+
+    static void ok(boolean c, String what) { if (!c) throw new AssertionError(what); }
+
+    public static void main(String[] a) throws Exception {
+        int n = 0;
+        for (Method m : CoreTests.class.getDeclaredMethods()) {
+            if (!m.getName().startsWith("test")) continue;
+            n++;
+            try {
+                m.invoke(null);
+                System.out.println("  ok   " + m.getName());
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                failures++;
+                System.out.println("  FAIL " + m.getName() + ": " + e.getCause());
+            }
+        }
+        System.out.println(n + " tests, " + failures + " failed");
+        System.exit(failures == 0 ? 0 : 1);
+    }
+
+    static File tmp(String name) throws Exception {
+        File d = new File(System.getProperty("java.io.tmpdir"), "superapp-test-" + System.nanoTime());
+        d.mkdirs();
+        return new File(d, name);
+    }
+
+    // ---------------------------------------------------------------- Recipe / Flat
+
+    static void testRecipeRoundTrip() {
+        Recipe r = new Recipe();
+        r.colorMode = "neutral"; r.contrast = -2; r.wbAB = 3; r.wbGM = -1; r.pictureEffect = "off";
+        Recipe back = Recipe.parse(r.serialize());
+        eq(r, back, "round trip");
+        eq("color-mode=neutral;contrast=-2;light-balance-for-white-balance=3;color-compensation-for-white-balance=-1;picture-effect=off",
+                r.serialize(), "wire format + key order");
+        ok(new Recipe().isEmpty(), "empty");
+    }
+
+    static void testRecipeIgnoresJunk() {
+        Recipe r = Recipe.parse("contrast=abc;saturation=2;=x;foo;whitebalance=");
+        eq(null, r.contrast, "bad int dropped");
+        eq(2, r.saturation, "good int");
+        eq(null, r.whiteBalance, "empty string dropped");
+    }
+
+    static void testFlatDiffSkipsReadOnly() {
+        Map<String, String> snap = Flat.split("contrast=0;max-contrast=3;color-mode-values=a,b;saturation=1;focus-shift-supported=true");
+        Map<String, String> now = Flat.split("contrast=2;max-contrast=9;saturation=1");
+        eq("{contrast=0}", Flat.diff(snap, now).toString(), "diff");
+    }
+
+    static void testRestoreOrderPutsWbBeforeTemperature() {
+        Map<String, String> d = new LinkedHashMap<String, String>();
+        d.put(Recipe.K_COLOR_TEMP, "5000");
+        d.put("drive-mode", "single");
+        d.put(Recipe.K_WB, "auto");
+        eq(Arrays.asList("drive-mode", Recipe.K_WB, Recipe.K_COLOR_TEMP), Flat.restoreOrder(d), "order");
+    }
+
+    static void testExtrasRoundTripAndOrder() {
+        Recipe r = new Recipe();
+        r.pictureEffect = "toy-camera";
+        r.setExtra("pe-toy-camera-effect", "warm");
+        r.setExtra("pe-toy-camera-tuning", -2);
+        r.setExtra(RecipeExtras.K_EXPOSURE, 3);
+        r.setExtra("color-depth-red", 4);
+        Recipe back = Recipe.parse(r.serialize());
+        eq(r, back, "round trip with extras");
+        eq(-2, back.extraInt("pe-toy-camera-tuning"), "int extra");
+        ok(r.serialize().indexOf("picture-effect") < r.serialize().indexOf("pe-toy-camera-effect"), "effect before its options");
+        eq(null, Recipe.parse("color-depth-red=abc;pe-unknown=1").extra.get("color-depth-red"), "bad int dropped");
+        ok(!Recipe.parse("pe-unknown=1").extra.containsKey("pe-unknown"), "unknown key ignored");
+        eq(2, RecipeExtras.forEffect("toy-camera").size(), "toy-camera options");
+        eq(0, RecipeExtras.forEffect("off").size(), "off has none");
+    }
+
+    static void testSanitizeExtras() {
+        Caps c = caps();
+        c.expComp = new Caps.Range(-15, 15);
+        c.extraRanges.put("color-depth-red", new Caps.Range(-7, 7));
+        c.extraValues.put("pe-toy-camera-effect", Arrays.asList("normal", "warm"));
+        Recipe r = new Recipe();
+        r.setExtra(RecipeExtras.K_EXPOSURE, 20);
+        r.setExtra("color-depth-red", -9);
+        r.setExtra("color-depth-blue", 2);           // body reports no range
+        r.setExtra("pe-toy-camera-effect", "warm");
+        r.setExtra("pe-part-color-effect", "red");   // body reports no list
+        List<String> w = new ArrayList<String>();
+        Recipe s = Recipes.sanitize(r, c, w);
+        eq(15, s.extraInt(RecipeExtras.K_EXPOSURE), "EV clamped");
+        eq(-7, s.extraInt("color-depth-red"), "depth clamped");
+        eq(null, s.extra.get("color-depth-blue"), "unsupported channel dropped");
+        eq("warm", s.extra.get("pe-toy-camera-effect"), "option kept");
+        eq(null, s.extra.get("pe-part-color-effect"), "unknown list dropped");
+        eq(4, w.size(), "warnings " + w);
+    }
+
+    static void testMinShutterTable() {
+        eq(CameraMath.SHUTTER.length, CameraMath.MIN_SHUTTER_RAW.length, "table aligned with SHUTTER");
+        for (int i = 2; i < CameraMath.MIN_SHUTTER_RAW.length; i++)
+            ok(CameraMath.MIN_SHUTTER_RAW[i] > CameraMath.MIN_SHUTTER_RAW[i - 1], "monotonic at " + i);
+        eq(8459560, CameraMath.MIN_SHUTTER_RAW[45], "BetterManual typo fixed (8\")");
+        eq("1/250", CameraMath.formatMinShutter(CameraMath.MIN_SHUTTER_RAW[12]), "label");
+        eq(12, CameraMath.minShutterIndex(3500), "nearest on log scale");
+        eq(-1, CameraMath.minShutterIndex(0), "unset");
+    }
+
+    static void testSanitizeMinShutter() {
+        Caps c = caps();
+        Recipe r = new Recipe();
+        r.setExtra(RecipeExtras.K_MIN_SHUTTER, 3500);
+        List<String> w = new ArrayList<String>();
+        eq(null, Recipes.sanitize(r, c, w).extra.get(RecipeExtras.K_MIN_SHUTTER), "dropped when unsupported");
+        eq(1, w.size(), "warned");
+        c.autoShutterLowLimit = true;
+        eq(CameraMath.MIN_SHUTTER_RAW[12], Recipes.sanitize(r, c, w).extraInt(RecipeExtras.K_MIN_SHUTTER), "snapped to table");
+        Recipe back = Recipe.parse(r.serialize());
+        eq(3500, back.extraInt(RecipeExtras.K_MIN_SHUTTER), "profile round trip");
+    }
+
+    static void testAstroRules() {
+        eq(500.0 / (16 * 1.5), CameraMath.rule500(16, 1.5), "500 rule");
+        double t = CameraMath.npf(16, 2.8, 3.9);
+        ok(t > 13 && t < 14, "NPF 16mm f/2.8 ~13.4s: " + t);
+        eq(0.0, CameraMath.npf(0, 2.8, 3.9), "no focal");
+        int i = CameraMath.shutterIndexAtMost(13.4);
+        eq("13\"", CameraMath.formatShutter(CameraMath.SHUTTER[i]), "slowest not longer");
+        eq(0, CameraMath.shutterIndexAtMost(0.0001), "fastest when all longer");
+        eq(16.0, CameraMath.focalMm(16), "mm");
+        eq(16.0, CameraMath.focalMm(1600), "1/100 mm");
+        eq(0.0, CameraMath.focalMm(0), "unknown");
+        Caps c = new Caps();
+        eq(3.9, c.pixelPitchUm(), "default pitch");
+        c.pictureWidthPx = 6000;
+        ok(Math.abs(c.pixelPitchUm() - 3.9167) < 0.001, "pitch from width");
+    }
+
+    // ---------------------------------------------------------------- sanitize
+
+    static Caps caps() {
+        Caps c = new Caps();
+        c.colorModes.addAll(Arrays.asList("standard", "neutral", "mono"));
+        c.whiteBalances.addAll(Arrays.asList("auto", "color-temp"));
+        c.pictureEffects.add("off");
+        c.droModes.addAll(Arrays.asList("off", "auto"));
+        c.contrast = new Caps.Range(-3, 3);
+        c.saturation = new Caps.Range(-3, 3);
+        c.sharpness = new Caps.Range(-3, 3);
+        c.wbAB = new Caps.Range(-7, 7);
+        return c;
+    }
+
+    static void testSanitizeClampsAndDrops() {
+        Recipe r = new Recipe();
+        r.colorMode = "sepia"; r.contrast = 5; r.wbGM = 2; r.wbAB = -9;
+        List<String> w = new ArrayList<String>();
+        Recipe s = Recipes.sanitize(r, caps(), w);
+        eq(null, s.colorMode, "unsupported style dropped");
+        eq(3, s.contrast, "clamped");
+        eq(-7, s.wbAB, "clamped AB");
+        eq(null, s.wbGM, "unsupported range dropped");
+        eq(4, w.size(), "warnings " + w);
+    }
+
+    static void testSanitizeTemperatureNeedsColorTempWb() {
+        Caps c = caps();
+        c.colorTemp = new Caps.Range(2500, 9900);
+        Recipe r = new Recipe();
+        r.whiteBalance = "auto"; r.colorTemp = 4000;
+        eq(null, Recipes.sanitize(r, c, null).colorTemp, "temp without color-temp WB dropped");
+        r.whiteBalance = "color-temp";
+        eq(4000, Recipes.sanitize(r, c, null).colorTemp, "kept with color-temp");
+    }
+
+    static void testStartersAreValidAgainstFakeLikeCaps() {
+        for (ProfileStore.Profile p : Recipes.starters()) ok(!p.recipe.isEmpty(), p.name);
+    }
+
+    /** Caps like FakeBackend's a6000-like body (FakeBackend itself needs android.os.Build). */
+    static Caps fullCaps() {
+        Caps c = new Caps();
+        c.colorModes.addAll(Arrays.asList("standard", "vivid", "neutral", "clear", "deep", "light",
+                "portrait", "landscape", "sunset", "night", "red-leaves", "mono", "sepia"));
+        c.whiteBalances.addAll(Arrays.asList("auto", "daylight", "color-temp"));
+        c.pictureEffects.addAll(Arrays.asList("off", "toy-camera", "soft-high-key"));
+        c.droModes.addAll(Arrays.asList("off", "on", "auto"));
+        c.contrast = new Caps.Range(-3, 3);
+        c.saturation = new Caps.Range(-3, 3);
+        c.sharpness = new Caps.Range(-3, 3);
+        c.wbAB = new Caps.Range(-7, 7);
+        c.wbGM = new Caps.Range(-7, 7);
+        c.expComp = new Caps.Range(-15, 15);
+        for (String t : RecipeExtras.DEPTH_TYPES) c.extraRanges.put(RecipeExtras.depthKey(t), new Caps.Range(-7, 7));
+        c.extraRanges.put("pe-toy-camera-tuning", new Caps.Range(-3, 3));
+        c.extraValues.put("pe-toy-camera-effect", Arrays.asList("normal", "cool", "warm", "green", "magenta"));
+        return c;
+    }
+
+    static void testStartersSanitizeCleanAndRoundTrip() {
+        Caps c = fullCaps();
+        for (ProfileStore.Profile p : Recipes.starters()) {
+            List<String> w = new ArrayList<String>();
+            Recipe s = Recipes.sanitize(p.recipe, c, w);
+            eq(0, w.size(), p.name + " warnings " + w);
+            eq(p.recipe, s, p.name + " unchanged by sanitize");
+            eq(p.recipe, Recipe.parse(p.recipe.serialize()), p.name + " round trip");
+        }
+    }
+
+    static void testStartersJpegOnlyIsMarked() {
+        int jpeg = 0;
+        for (ProfileStore.Profile p : Recipes.starters()) {
+            boolean marked = p.name.contains("JPEG");
+            eq(marked, p.recipe.jpegOnly(), p.name + ": JPEG-only iff named so");
+            if (p.recipe.jpegOnly()) jpeg++;
+            else if (p.recipe.colorMode == null) ok(false, p.name + ": RAW-friendly recipe needs a Creative Style");
+        }
+        ok(jpeg >= 1, "at least one JPEG-only starter");
+        Recipe r = new Recipe();
+        ok(!r.jpegOnly(), "no effect");
+        r.pictureEffect = "off";
+        ok(!r.jpegOnly(), "effect off");
+        r.pictureEffect = "toy-camera";
+        ok(r.jpegOnly(), "toy camera");
+    }
+
+    static void testInstantStartersCarryFilmDirection() {
+        Recipe soft = null, warm = null;
+        for (ProfileStore.Profile p : Recipes.starters()) {
+            if (p.name.equals("Anlık (yumuşak)")) soft = p.recipe;
+            if (p.name.equals("Polaroid sıcak")) warm = p.recipe;
+        }
+        ok(soft != null && warm != null, "instant starters present");
+        ok(soft.extraInt("color-depth-yellow") > 0 && soft.extraInt("color-depth-blue") < 0, "FP-100c: yellow up, blue down");
+        ok(soft.extraInt(RecipeExtras.K_EXPOSURE) > 0, "FP-100c: brighter");
+        ok(warm.wbAB > 0 && warm.saturation < 0, "PX-70 warm: amber, desaturated");
+    }
+
+    // ---------------------------------------------------------------- SessionGuard
+
+    /** In-memory stand-in for a backend. */
+    static final class MemCam implements SessionGuard.Writer {
+        final Map<String, String> p = new LinkedHashMap<String, String>();
+        final Set<String> touched = new HashSet<String>();
+        final Set<String> refuse = new HashSet<String>();
+        public String flatten() { return Flat.join(p); }
+        public Set<String> touchedKeys() { return touched; }
+        public int write(Map<String, String> kv) {
+            int n = 0;
+            for (Map.Entry<String, String> e : kv.entrySet()) {
+                if (refuse.contains(e.getKey())) continue;
+                p.put(e.getKey(), e.getValue()); touched.add(e.getKey()); n++;
+            }
+            return n;
+        }
+    }
+
+    static void testSessionRestoresOnlyTouchedKeys() throws Exception {
+        MemCam cam = new MemCam();
+        cam.p.put("contrast", "0"); cam.p.put("iso", "100"); cam.p.put("whitebalance", "auto");
+        File f = tmp("backup.txt");
+        SessionGuard g = new SessionGuard(f);
+        g.begin(cam);
+        Map<String, String> w = new LinkedHashMap<String, String>();
+        w.put("contrast", "2");
+        cam.write(w);
+        g.noteWrites(cam);
+        cam.p.put("iso", "3200"); // changed by the user on the body, not by us
+        ok(f.exists(), "backup written after a write");
+        eq(1, g.end(cam, false), "keys restored");
+        eq("0", cam.p.get("contrast"), "our change undone");
+        eq("3200", cam.p.get("iso"), "user change kept");
+        ok(!f.exists(), "backup removed");
+    }
+
+    static void testSessionKeepLeavesChanges() throws Exception {
+        MemCam cam = new MemCam();
+        cam.p.put("contrast", "0");
+        SessionGuard g = new SessionGuard(tmp("b.txt"));
+        g.begin(cam);
+        Map<String, String> w = new LinkedHashMap<String, String>();
+        w.put("contrast", "2");
+        cam.write(w);
+        eq(0, g.end(cam, true), "nothing restored");
+        eq("2", cam.p.get("contrast"), "kept");
+    }
+
+    static void testCrashRecovery() throws Exception {
+        File f = tmp("crash.txt");
+        MemCam cam = new MemCam();
+        cam.p.put("contrast", "0"); cam.p.put("saturation", "0");
+        SessionGuard g1 = new SessionGuard(f);
+        g1.begin(cam);
+        Map<String, String> w = new LinkedHashMap<String, String>();
+        w.put("contrast", "3"); w.put("saturation", "-2");
+        cam.write(w);
+        g1.noteWrites(cam);
+        // ... app dies here: end() never runs. Next start:
+        MemCam after = new MemCam();
+        after.p.putAll(cam.p);
+        SessionGuard g2 = new SessionGuard(f);
+        eq(2, g2.recoverCrashedSession(after), "recovered keys");
+        eq("0", after.p.get("contrast"), "contrast back");
+        eq("0", after.p.get("saturation"), "saturation back");
+        ok(!f.exists(), "backup consumed");
+        eq(0, new SessionGuard(f).recoverCrashedSession(after), "second recovery is a no-op");
+    }
+
+    static void testRestoreSkipsRefusedKey() throws Exception {
+        MemCam cam = new MemCam();
+        cam.p.put("contrast", "0"); cam.p.put("drive-mode", "single");
+        SessionGuard g = new SessionGuard(tmp("r.txt"));
+        g.begin(cam);
+        Map<String, String> w = new LinkedHashMap<String, String>();
+        w.put("contrast", "1"); w.put("drive-mode", "burst");
+        cam.write(w);
+        cam.refuse.add("drive-mode");
+        eq(1, g.end(cam, false), "one key refused, the other restored");
+        eq("0", cam.p.get("contrast"), "contrast restored");
+    }
+
+    // ---------------------------------------------------------------- ProfileStore
+
+    static void testProfileStorePersists() throws Exception {
+        File f = tmp("profiles.txt");
+        ProfileStore s = new ProfileStore(f);
+        Recipe r = new Recipe();
+        r.colorMode = "mono"; r.contrast = 2;
+        eq("Profil 1", s.nextName("Profil"), "first name");
+        s.put("Profil 1", r);
+        s.put("Gece\tisim", r); // tab must not break the file
+        r.contrast = 0;          // store keeps a copy
+        ProfileStore again = new ProfileStore(f);
+        eq(2, again.size(), "two profiles");
+        eq(2, again.get(0).recipe.contrast, "copy stored");
+        eq("Gece isim", again.get(1).name, "tab cleaned");
+        again.put("Profil 1", new Recipe());
+        eq(2, new ProfileStore(f).size(), "same name replaces");
+        again.remove(0);
+        eq(1, new ProfileStore(f).size(), "removed");
+    }
+
+    // ---------------------------------------------------------------- Sequencer with a fake clock
+
+    static final class FakeClock implements Sequencer.Clock {
+        long t;
+        final PriorityQueue<long[]> q = new PriorityQueue<long[]>(11, new java.util.Comparator<long[]>() {
+            public int compare(long[] a, long[] b) { return a[0] != b[0] ? Long.compare(a[0], b[0]) : Long.compare(a[1], b[1]); }
+        });
+        final Map<Long, Runnable> tasks = new LinkedHashMap<Long, Runnable>();
+        final Map<Runnable, Long> ids = new LinkedHashMap<Runnable, Long>();
+        long seq;
+        public long now() { return t; }
+        public void post(Runnable r, long d) {
+            long id = seq++;
+            q.add(new long[]{t + Math.max(0, d), id});
+            tasks.put(id, r);
+            ids.put(r, id);
+        }
+        public void cancel(Runnable r) { Long id = ids.remove(r); if (id != null) tasks.remove(id); }
+        /** Runs everything due up to (and including) until. */
+        void runUntil(long until) {
+            while (!q.isEmpty() && q.peek()[0] <= until) {
+                long[] e = q.poll();
+                Runnable r = tasks.remove(e[1]);
+                if (r == null) continue;
+                t = e[0];
+                r.run();
+            }
+            t = until;
+        }
+    }
+
+    static final class Rec implements Sequencer.Listener {
+        final List<String> log = new ArrayList<String>();
+        Boolean ok; String msg;
+        public void onProgress(int i, int total, String label) { log.add(i + "/" + total + ":" + label); }
+        public void onFinished(boolean ok, String message) { this.ok = ok; this.msg = message; }
+    }
+
+    /** Interval-like program: shoot at absolute times 0, 1000, 2000 (shot takes 300 ms). */
+    static void testIntervalTimingHasNoDrift() {
+        final FakeClock clk = new FakeClock();
+        final List<Long> shots = new ArrayList<Long>();
+        final boolean[] cleaned = {false};
+        Sequencer s = new Sequencer(clk);
+        Rec rec = new Rec();
+        s.start(new Sequencer.Program() {
+            public Sequencer.Step next(int i) {
+                if (i >= 6) return null;
+                int k = i / 2;
+                if (i % 2 == 0) return Sequencer.until("bekle", k * 1000L);
+                return new Sequencer.SimpleStep("çek") {
+                    public void run(final Sequencer.Ctx ctx) {
+                        shots.add(ctx.now());
+                        ctx.after(300, new Runnable() { public void run() { ctx.done(); } });
+                    }
+                };
+            }
+            public int total() { return 6; }
+            public void cleanup() { cleaned[0] = true; }
+        }, rec);
+        clk.runUntil(10000);
+        eq(Arrays.asList(0L, 1000L, 2000L), shots, "shot times");
+        eq(Boolean.TRUE, rec.ok, "finished ok");
+        ok(cleaned[0], "cleanup ran");
+        ok(!s.isRunning(), "stopped");
+    }
+
+    static void testRetryThenSuccess() {
+        FakeClock clk = new FakeClock();
+        final int[] attempts = {0};
+        Sequencer s = new Sequencer(clk).retries(2, 100);
+        Rec rec = new Rec();
+        s.start(new Sequencer.Program() {
+            public Sequencer.Step next(int i) {
+                if (i > 0) return null;
+                return new Sequencer.SimpleStep("çek") {
+                    public void run(Sequencer.Ctx ctx) {
+                        if (++attempts[0] < 3) throw new RuntimeException("takePicture() failed");
+                        ctx.done();
+                    }
+                };
+            }
+            public int total() { return 1; }
+            public void cleanup() {}
+        }, rec);
+        clk.runUntil(5000);
+        eq(3, attempts[0], "two retries");
+        eq(Boolean.TRUE, rec.ok, "ok after retries");
+    }
+
+    static void testGivesUpAfterRetriesAndTimeout() {
+        FakeClock clk = new FakeClock();
+        final int[] attempts = {0};
+        Sequencer s = new Sequencer(clk).retries(1, 100).stepTimeout(500);
+        Rec rec = new Rec();
+        s.start(new Sequencer.Program() {
+            public Sequencer.Step next(int i) {
+                return new Sequencer.SimpleStep("çek") {
+                    public void run(Sequencer.Ctx ctx) { attempts[0]++; /* never calls back */ }
+                };
+            }
+            public int total() { return -1; }
+            public void cleanup() {}
+        }, rec);
+        clk.runUntil(10000);
+        eq(2, attempts[0], "attempts");
+        eq(Boolean.FALSE, rec.ok, "failed");
+        ok(rec.msg.contains("zaman aşımı"), rec.msg);
+    }
+
+    static void testStopCancelsStepAndIgnoresLateCallback() {
+        FakeClock clk = new FakeClock();
+        final boolean[] cancelled = {false}, cleaned = {false};
+        final Sequencer.Ctx[] held = {null};
+        final int[] ran = {0};
+        Sequencer s = new Sequencer(clk);
+        Rec rec = new Rec();
+        s.start(new Sequencer.Program() {
+            public Sequencer.Step next(int i) {
+                return new Sequencer.Step() {
+                    public String label() { return "bulb"; }
+                    public void run(Sequencer.Ctx ctx) { ran[0]++; held[0] = ctx; }
+                    public void cancel() { cancelled[0] = true; }
+                };
+            }
+            public int total() { return -1; }
+            public void cleanup() { cleaned[0] = true; }
+        }, rec);
+        clk.runUntil(100);
+        s.stop();
+        held[0].done(); // late callback from the camera
+        clk.runUntil(5000);
+        ok(cancelled[0] && cleaned[0], "cancel + cleanup");
+        eq(1, ran[0], "no further steps after stop");
+        eq(Boolean.FALSE, rec.ok, "reported as stopped");
+    }
+
+    // ---------------------------------------------------------------- CameraMath / Menu
+
+    static void testBracketOffsets() {
+        eq("[0, -1, 1, -2, 2]", Arrays.toString(CameraMath.bracketOffsets(5)), "order");
+        eq("[0]", Arrays.toString(CameraMath.bracketOffsets(1)), "single");
+    }
+
+    static void testShutterFormatting() {
+        eq("1/60", CameraMath.formatShutter(new int[]{1, 60}), "fast");
+        eq("2\"", CameraMath.formatShutter(new int[]{2, 1}), "slow");
+        eq("BULB", CameraMath.formatShutter(new int[]{65535, 1}), "bulb");
+        eq(18, CameraMath.shutterIndex(new int[]{1, 60}), "index");
+        eq(500L, CameraMath.shutterMs(new int[]{1, 2}), "ms");
+        eq("01:05", CameraMath.formatDuration(65000), "duration");
+    }
+
+    static void testMenuSkipsDisabledAndWraps() {
+        Menu.Page p = new Menu.Page("t");
+        p.add(new Menu.ActionItem("a", null, new Runnable() { public void run() {} }));
+        p.add(new Menu.InfoItem("info", "x"));
+        p.add(new Menu.ActionItem("b", null, new Runnable() { public void run() {} }));
+        p.move(1);
+        eq(2, p.cursor, "skips info line");
+        p.move(1);
+        eq(0, p.cursor, "wraps");
+        p.move(-1);
+        eq(2, p.cursor, "wraps backwards");
+    }
+
+    static void testIntItemClamps() {
+        final int[] v = {2};
+        Menu.IntItem it = new Menu.IntItem("x", -3, 3, 1, null,
+                new Menu.IntGetter() { public int get() { return v[0]; } },
+                new Menu.IntSetter() { public void set(int n) { v[0] = n; } });
+        ok(it.adjust(1), "up");
+        ok(!it.adjust(1), "at max");
+        eq(3, v[0], "max");
+        eq("+3", it.value(), "signed display");
+    }
+}

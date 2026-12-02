@@ -1,0 +1,24 @@
+# Değişiklikler
+
+Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.xml` içindeki `versionName` buna eşit
+olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
+doğrulanana kadar 0.x.
+
+## 0.2.0 (2026-12-02), kamerada denenmedi
+
+- **ISO AUTO min. enstantane** (Recipe/profil alanı, `auto-shutter-low-limit`; BetterManual tablosu, 8" değeri düzeltildi)
+- **Ekranı karart:** Interval, Focus stack ve Bulb sırasında; tuşla 5 sn uyanma, pil yüzdesi, çökmede ekranı açma
+- **Astro:** 500 / NPF kuralı, elle odak ve diyafram, sonsuza odakla, Bulb ve Interval'a aktarma
+- **Su terazisi** (yalnızca a6500, `OrientationRollListener` ScalarCompat üzerinden)
+- **Temiz HDMI çıkışı:** tüm ekranlar ya da ⚠ sadece HDMI, kablo takılınca otomatik
+- **Tarif genişletmeleri:** pozlama telafisi, 6 kanal renk derinliği, Picture Effect alt ayarları
+- `tools/lut_fit.py`: LUT → tarif ayarları (yalnızca laptop). Instax/film tarifleri ayrı oturumda sürüyor (DEVAM_PROMPT C2)
+- Cihaz bilgisi sayfasında uygulama sürümü
+- UAT senaryoları: `04_uat_senaryolari.md`
+
+## 0.1.0 (2026-12-02), kamerada denenmedi
+
+- İskelet: CameraBackend (SonyBackend / FakeBackend), tuş haritası, menü, HUD
+- Recipe ve Profiller, SessionGuard (açılışta snapshot, çıkışta geri yükleme, çökme kurtarma)
+- Sekans motoru: Interval (a6000 yazılım, a6500 dahili), Focus stack, Bracket, Bulb
+- Derleme hattı: javac → apicheck (API 10) → d8 → aapt → zipalign → apksigner v1

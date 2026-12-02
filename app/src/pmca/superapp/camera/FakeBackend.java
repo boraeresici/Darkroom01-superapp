@@ -1,0 +1,265 @@
+package pmca.superapp.camera;
+
+import android.os.Handler;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.SurfaceHolder;
+
+import pmca.superapp.core.Flat;
+import pmca.superapp.core.Recipe;
+import pmca.superapp.core.RecipeExtras;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+
+/**
+ * In-memory camera for the emulator or a phone. Values and ranges follow the a6000 stub/pkeys
+ * tables; timings are rough (a shot ~350 ms, a focus step ~120 ms). Every call is logged with tag
+ * "FakeCam" so key flows can be checked with `adb logcat -s FakeCam SuperApp`.
+ *
+ * {@code failEvery} > 0 makes every N-th shot fail, to exercise the sequencer's retry path.
+ */
+public final class FakeBackend implements CameraBackend {
+    private static final String TAG = "FakeCam";
+
+    private final Handler handler = new Handler();
+    private final Map<String, String> params = new LinkedHashMap<String, String>();
+    private final Set<String> touched = new HashSet<String>();
+    private final Caps caps = new Caps();
+    private final Random rnd = new Random(1);
+    private HistogramListener histListener;
+    private boolean open;
+    private int shots;
+    private int focusPos = 50;
+    private int shutterIndex = 18; // index into CameraMath.SHUTTER: 1/60
+    private boolean bulbHeld;
+    private ShotCallback bulbCb;
+    private Runnable intervalTick;
+    public int failEvery = 0;
+
+    public FakeBackend() {
+        params.put("color-mode", "standard");
+        params.put("contrast", "0");
+        params.put("saturation", "0");
+        params.put("sharpness", "0");
+        params.put("whitebalance", "auto");
+        params.put("color-temperture-white-balance", "5500");
+        params.put("light-balance-for-white-balance", "0");
+        params.put("color-compensation-for-white-balance", "0");
+        params.put("picture-effect", "off");
+        params.put("dro-mode", "off");
+        params.put("dro-level", "0");
+        params.put("exposure-compensation", "0");
+        params.put("focus-mode", "auto");
+        params.put(RecipeExtras.K_MIN_SHUTTER, String.valueOf(CameraMath.MIN_SHUTTER_RAW[18])); // 1/60
+        params.put("drive-mode", "single");
+        for (String t : RecipeExtras.DEPTH_TYPES) params.put(RecipeExtras.depthKey(t), "0");
+        params.put("pe-toy-camera-effect", "normal");
+        params.put("pe-toy-camera-tuning", "0");
+        params.put("pe-soft-high-key-effect", "pink");
+        params.put("pe-soft-focus-effect-level", "2");
+        params.put("pe-part-color-effect", "red");
+        params.put("pe-posterization-effect", "posterization-color");
+        params.put("pe-rough-mono-effect-level", "2");
+        params.put("pe-hdr-art-effect-level", "2");
+        params.put("pe-watercolor-effect-level", "2");
+        params.put("pe-illust-effect-level", "2");
+        params.put("pe-miniature-focus-area", "auto");
+        params.put("max-contrast", "3");
+        params.put("min-contrast", "-3");
+
+        caps.bodyName = "FAKE (a6000 benzeri)";
+        caps.sdk = android.os.Build.VERSION.SDK_INT;
+        caps.colorModes.addAll(Arrays.asList("standard", "vivid", "neutral", "clear", "deep", "light",
+                "portrait", "landscape", "sunset", "night", "red-leaves", "mono", "sepia"));
+        caps.whiteBalances.addAll(Arrays.asList("auto", "daylight", "shade", "cloudy-daylight",
+                "incandescent", "fluorescent", "flash", "color-temp", "custom"));
+        caps.pictureEffects.addAll(Arrays.asList("off", "toy-camera", "pop-color", "posterization",
+                "retro-photo", "soft-focus", "part-color", "rough-mono", "hdr-art", "richtone-mono",
+                "watercolor", "illust", "soft-high-key", "miniature"));
+        caps.droModes.addAll(Arrays.asList("off", "on", "auto"));
+        caps.contrast = new Caps.Range(-3, 3);
+        caps.saturation = new Caps.Range(-3, 3);
+        caps.sharpness = new Caps.Range(-3, 3);
+        caps.wbAB = new Caps.Range(-7, 7);
+        caps.wbGM = new Caps.Range(-7, 7);
+        caps.colorTemp = new Caps.Range(2500, 9900);
+        caps.droLevel = new Caps.Range(1, 5);
+        for (String t : RecipeExtras.DEPTH_TYPES) caps.extraRanges.put(RecipeExtras.depthKey(t), new Caps.Range(-7, 7));
+        caps.extraRanges.put("pe-toy-camera-tuning", new Caps.Range(-3, 3));
+        for (String k : new String[]{"pe-soft-focus-effect-level", "pe-rough-mono-effect-level", "pe-hdr-art-effect-level",
+                "pe-watercolor-effect-level", "pe-illust-effect-level"}) caps.extraRanges.put(k, new Caps.Range(1, 3));
+        caps.extraValues.put("pe-toy-camera-effect", Arrays.asList("normal", "cool", "warm", "green", "magenta"));
+        caps.extraValues.put("pe-soft-high-key-effect", Arrays.asList("pink", "blue", "green"));
+        caps.extraValues.put("pe-part-color-effect", Arrays.asList("red", "green", "blue", "yellow"));
+        caps.extraValues.put("pe-posterization-effect", Arrays.asList("posterization-color", "posterization-mono"));
+        caps.extraValues.put("pe-miniature-focus-area", Arrays.asList("auto", "upper", "hcenter", "lower", "right", "vcenter", "left"));
+        caps.focusShift = true;
+        caps.focusShiftStep = new Caps.Range(-7, 7);
+        caps.expComp = new Caps.Range(-15, 15);
+        caps.expCompStep = 1f / 3f;
+        caps.builtinInterval = false; // flip to test the a6500 path
+        caps.bulb = true;
+        caps.autoShutterLowLimit = true;
+        caps.pictureWidthPx = 6000;
+    }
+
+    /** Simulate an a6500 (built-in interval, silent shutter). */
+    public FakeBackend asA6500() {
+        caps.bodyName = "FAKE (a6500 benzeri)";
+        caps.builtinInterval = true;
+        caps.builtinIntervalMs.addAll(Arrays.asList(1000, 2000, 5000, 10000, 30000, 60000));
+        caps.silentShutter = true;
+        return this;
+    }
+
+    public String name() { return caps.bodyName; }
+
+    public void open() { open = true; touched.clear(); Log.i(TAG, "open"); startHistogram(); }
+
+    public void attachPreview(SurfaceHolder holder) {}
+
+    public void close() {
+        open = false;
+        handler.removeCallbacksAndMessages(null);
+        Log.i(TAG, "close shots=" + shots);
+    }
+
+    public Caps caps() { return caps; }
+
+    public void setDirectShutter(boolean on) { Log.i(TAG, "directShutter " + on); }
+
+    public String flatten() { return Flat.join(params); }
+
+    public int write(Map<String, String> kv) {
+        for (Map.Entry<String, String> e : kv.entrySet()) {
+            params.put(e.getKey(), e.getValue());
+            touched.add(e.getKey());
+        }
+        Log.i(TAG, "write " + kv);
+        return kv.size();
+    }
+
+    public Set<String> touchedKeys() { return touched; }
+
+    public Recipe readRecipe() {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        for (String k : Recipe.KEYS) if (params.containsKey(k)) m.put(k, params.get(k));
+        return Recipe.fromMap(m);
+    }
+
+    public void applyRecipe(Recipe r) { write(r.toMap()); }
+
+    public void takePicture(final ShotCallback cb) {
+        check();
+        shots++;
+        final boolean ok = failEvery <= 0 || shots % failEvery != 0;
+        Log.i(TAG, "shot #" + shots + (ok ? "" : " (simulated error)") + " ss=" + CameraMath.formatShutter(getShutterSpeed())
+                + " ev=" + params.get("exposure-compensation") + " focus=" + focusPos);
+        handler.postDelayed(new Runnable() { public void run() { cb.onShot(ok); } }, 350);
+    }
+
+    public void bulbStart(ShotCallback cb) {
+        check();
+        bulbHeld = true;
+        bulbCb = cb;
+        Log.i(TAG, "bulb start");
+    }
+
+    public void bulbStop() {
+        if (!bulbHeld) return;
+        bulbHeld = false;
+        shots++;
+        Log.i(TAG, "bulb stop -> shot #" + shots);
+        final ShotCallback cb = bulbCb;
+        bulbCb = null;
+        if (cb != null) handler.postDelayed(new Runnable() { public void run() { cb.onShot(true); } }, 200);
+    }
+
+    public boolean shiftFocus(int steps) {
+        check();
+        int to = focusPos + steps;
+        if (to < 0 || to > 100) { Log.i(TAG, "focus end reached at " + focusPos); return false; }
+        focusPos = to;
+        Log.i(TAG, "focus -> " + focusPos);
+        return true;
+    }
+
+    public int getExposureCompensation() { return Integer.parseInt(params.get("exposure-compensation")); }
+
+    public void setExposureCompensation(int index) {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        m.put("exposure-compensation", String.valueOf(caps.expComp.clamp(index)));
+        write(m);
+    }
+
+    public void adjustShutterSpeed(int thirds) {
+        // one position past 30" is BULB, like the M-mode dial on the body
+        shutterIndex = Math.max(0, Math.min(CameraMath.SHUTTER.length, shutterIndex + thirds));
+        Log.i(TAG, "shutter -> " + CameraMath.formatShutter(getShutterSpeed()));
+    }
+
+    public int[] getShutterSpeed() {
+        return shutterIndex >= CameraMath.SHUTTER.length ? new int[]{CameraMath.BULB_NUM, 1} : CameraMath.SHUTTER[shutterIndex].clone();
+    }
+
+    public int inhibition() { return 0; }
+
+    public void setHistogramListener(HistogramListener l) { histListener = l; }
+
+    /** A 16 mm f/3.5 kit lens at the wide end (raw assumed mm). */
+    public int focalLengthRaw() { return 16; }
+
+    public void setLensListener(Runnable onChange) {}
+
+    public int apertureX100() { return 350; }
+
+    public void startBuiltinInterval(final int intervalMs, final IntervalListener l) {
+        if (!caps.builtinInterval) throw new UnsupportedOperationException("builtin interval");
+        Log.i(TAG, "builtin interval start " + intervalMs + "ms");
+        l.onStarted(true);
+        intervalTick = new Runnable() {
+            public void run() {
+                shots++;
+                Log.i(TAG, "builtin interval shot #" + shots);
+                handler.postDelayed(this, intervalMs);
+            }
+        };
+        handler.postDelayed(intervalTick, intervalMs);
+    }
+
+    public void stopBuiltinInterval() {
+        if (intervalTick != null) handler.removeCallbacks(intervalTick);
+        intervalTick = null;
+        Log.i(TAG, "builtin interval stop");
+    }
+
+    public Map<String, String> debugParams() { return new LinkedHashMap<String, String>(params); }
+
+    public int shots() { return shots; }
+
+    private void check() { if (!open) throw new IllegalStateException("camera not open"); }
+
+    private void startHistogram() {
+        handler.post(new Runnable() {
+            public void run() {
+                if (!open) return;
+                if (histListener != null) {
+                    short[] h = new short[256];
+                    long t = SystemClock.uptimeMillis() / 50;
+                    double center = 128 + 60 * Math.sin(t / 40.0) + getExposureCompensation() * 6;
+                    for (int i = 0; i < 256; i++) {
+                        double d = (i - center) / 38.0;
+                        h[i] = (short) (1000 * Math.exp(-d * d) + rnd.nextInt(40));
+                    }
+                    histListener.onHistogram(h);
+                }
+                handler.postDelayed(this, 200);
+            }
+        });
+    }
+}

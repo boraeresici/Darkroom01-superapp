@@ -1,0 +1,17 @@
+code	slot	method	reads	writes
+1	0x10	CameraExService::Client::disconnect()		
+2	0x1c	CameraExService::Client::sendCommand(int, int, int)	Int32,Int32,Int32	Int32
+3	0x14	CameraExService::Client::connect(sp<ICameraExClient> const&)	StrongBinder	Int32
+4	0x24	CameraExService::Client::getPictureReviewSupportedTimes(int**, int*)		Int32,Int32
+5	0x20	CameraExService::Client::sendCommandR(int, int, int, int*)	Int32,Int32,Int32	Int32,Int32
+6	0x28	CameraExService::Client::getPreviewDisplayColor(int, int)	Int32,Int32	
+7	0x2c	CameraExService::Client::setColorSelectedToChannel(int, com_sony_scalar::SelectedColor*)	Int32	Int32
+8	0x30	CameraExService::Client::getChannelColorSelect(int)	Int32	Int32,Int32
+9	0x34	CameraExService::Client::getLensInfo()		Int32,String8,String8,String8,String8,String8,Int32,Int64,Int32
+10	0x38	CameraExService::Client::settingChangeTypesControl(int*, int, int)	Int32,Int32,Int32	Int32
+11	0x3c	CameraExService::Client::getFocusAreaInfos(int) const	Int32	String8
+12	0x40	CameraExService::Client::getInitialParameters() const		String8
+13	0x18	CameraExService::Client::reopen(int, com_sony_scalar::OpenOptions*)	Int32,Int32,Int32,Int32,Int32,Int32	
+14	0x44	CameraExService::Client::getSupportedParameters(int) const	Int32	String8
+15	0x48	CameraExService::Client::setAdditionalDataSize(int, int, int, bool)	Int32,Int32,Int32,Int32	Int32
+16	0x4c	CameraExService::Client::setExifInfo(com_sony_scalar::ExifInfo*)	Int32,Int32,Int32,Int32,Int32,Int32,Int32,String8	Int32

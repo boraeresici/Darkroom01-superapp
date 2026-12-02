@@ -1,0 +1,18 @@
+# build output (reproducible: app/build.sh)
+app/build/
+
+# APK signing key: keep a separate backup; an update signed with another key will not install over it
+app/keys/
+*.keystore
+*.jks
+
+# third-party reference clones (own licences, GPL-3 Recipe Lab among them); see app/NOTICE.md
+refs/
+
+# LUT files are analysed on the laptop only (02_tarifler_ve_renk.md)
+*.cube
+app/tools/lut_results/*.png
+
+.DS_Store
+__pycache__/
+*.pyc

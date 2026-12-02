@@ -1,0 +1,127 @@
+package pmca.superapp.camera;
+
+import android.view.SurfaceHolder;
+
+import pmca.superapp.core.Recipe;
+
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The only door to the camera. SonyBackend talks to CameraEx, FakeBackend runs on an emulator or a
+ * phone. Every call is made on the UI thread; callbacks also arrive on the UI thread.
+ *
+ * Errors: the Sony service only throws RuntimeException("…() failed") without a code, so every
+ * method may throw RuntimeException. The sequencer catches and retries.
+ */
+public interface CameraBackend {
+
+    interface ShotCallback {
+        /** ok=false: the camera reported STATUS_CANCELED / STATUS_ERROR. */
+        void onShot(boolean ok);
+    }
+
+    interface HistogramListener {
+        /** 256-bin luminance histogram, or null when the body stops sending it. */
+        void onHistogram(short[] y);
+    }
+
+    interface IntervalListener {
+        void onStarted(boolean ok);
+        void onStopped();
+    }
+
+    // ---------------------------------------------------------------- lifecycle
+
+    String name();
+
+    /** Opens the camera. holder may be null (FakeBackend draws its own preview). */
+    void open();
+
+    void attachPreview(SurfaceHolder holder);
+
+    void close();
+
+    Caps caps();
+
+    /**
+     * Lets the body's own shutter button take pictures (Sony "direct shutter"). Turned off while a
+     * sequence drives the shutter itself.
+     */
+    void setDirectShutter(boolean on);
+
+    // ---------------------------------------------------------------- settings snapshot
+
+    /** Camera.Parameters.flatten() of the current state. */
+    String flatten();
+
+    /**
+     * Writes raw wire keys in the given order. Tries one setParameters call first; if the body
+     * rejects it, writes key by key and skips the ones it refuses. Returns the keys written.
+     */
+    int write(Map<String, String> kv);
+
+    /** Wire keys this backend has written since open(). SessionGuard restores exactly these. */
+    Set<String> touchedKeys();
+
+    // ---------------------------------------------------------------- recipe
+
+    Recipe readRecipe();
+
+    /** Applies every non-null field of the recipe in one setParameters call. */
+    void applyRecipe(Recipe r);
+
+    // ---------------------------------------------------------------- shooting
+
+    /** One picture (press and release). The callback fires once. */
+    void takePicture(ShotCallback cb);
+
+    /** Holds the shutter: BULB exposure while held. ⚠ semantics to be verified on the body. */
+    void bulbStart(ShotCallback cb);
+
+    void bulbStop();
+
+    /** Moves focus by {@code steps} (sign = direction). Returns false if the body refused. */
+    boolean shiftFocus(int steps);
+
+    /** Exposure compensation in index units, see Caps.expComp. */
+    int getExposureCompensation();
+
+    void setExposureCompensation(int index);
+
+    /** Relative shutter speed change in 1/3-stop steps (+ = longer). Works in M and S. */
+    void adjustShutterSpeed(int thirds);
+
+    /** Shutter speed as {numerator, denominator}; BULB is {65535, 1} on Sony bodies. */
+    int[] getShutterSpeed();
+
+    /** 0 = no inhibition reported. Meaning of non-zero values ⚠ to be verified. */
+    int inhibition();
+
+    void setHistogramListener(HistogramListener l);
+
+    // ---------------------------------------------------------------- lens (Astro, 03 §4.3)
+
+    /**
+     * Current focal length in the body's raw unit (see CameraMath.focalMm, ⚠ unit); 0 = unknown,
+     * e.g. a manual lens, or a zoom that has not reported since open().
+     */
+    int focalLengthRaw();
+
+    /** Called on the UI thread when the zoom changes (FocalLengthChangeListener). null clears. */
+    void setLensListener(Runnable onChange);
+
+    /** Current aperture ×100 (f/2.8 = 280); 0 = no electronic aperture. */
+    int apertureX100();
+
+    // ---------------------------------------------------------------- built-in interval (a6500)
+
+    void startBuiltinInterval(int intervalMs, IntervalListener l);
+
+    void stopBuiltinInterval();
+
+    // ---------------------------------------------------------------- debugging
+
+    /** Key/value view of the last flatten() for the debug screen. */
+    Map<String, String> debugParams();
+}

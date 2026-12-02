@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Super App build: javac -> d8 --min-api 10 -> aapt -> zipalign -> apksigner (v1 only).
+# Pipeline from 00_on_kontrol.md §6. No Gradle.
+#
+#   ./build.sh            build + checks  -> build/superapp.apk
+#   ./build.sh test       also run the JVM unit tests first
+#
+# Environment overrides: ANDROID_SDK, JDK_BIN, BUILD_TOOLS, PLATFORM, KEYSTORE, KS_PASS.
+set -euo pipefail
+
+APP="$(cd "$(dirname "$0")" && pwd)"
+SONY="$(cd "$APP/.." && pwd)"
+ANDROID_SDK="${ANDROID_SDK:-$HOME/Library/Android/sdk}"
+JDK_BIN="${JDK_BIN:-/opt/homebrew/opt/openjdk@17/bin}"
+BUILD_TOOLS="${BUILD_TOOLS:-$ANDROID_SDK/build-tools/36.1.0}"
+PLATFORM="${PLATFORM:-$ANDROID_SDK/platforms/android-36}"
+ANDROID_JAR="$PLATFORM/android.jar"
+STUB="$SONY/rea-datas/sdk/scalar-common-stub.jar"
+COMPAT_SRC="$SONY/rea-datas/sdk/compat/src"
+OUT="$APP/build"
+KEYSTORE="${KEYSTORE:-$APP/keys/superapp.keystore}"
+KS_PASS="${KS_PASS:-superapp}"
+APK="$OUT/superapp.apk"
+
+for f in "$ANDROID_JAR" "$STUB" "$BUILD_TOOLS/d8" "$BUILD_TOOLS/aapt" "$JDK_BIN/javac"; do
+  [[ -e "$f" ]] || { echo "missing: $f" >&2; exit 1; }
+done
+export PATH="$JDK_BIN:$PATH"
+
+if [[ "${1:-}" == "test" ]]; then "$APP/test/run.sh"; fi
+
+rm -rf "$OUT"
+mkdir -p "$OUT/classes" "$OUT/dex"
+
+echo "== javac"
+find "$APP/src" "$COMPAT_SRC" -name '*.java' > "$OUT/sources.txt"
+# java.* comes from android.jar (bootclasspath), Sony classes from the stub (compile only, not packaged).
+javac -source 8 -target 8 -encoding UTF-8 -Xlint:-options -nowarn \
+  -bootclasspath "$ANDROID_JAR" -cp "$STUB" \
+  -d "$OUT/classes" @"$OUT/sources.txt"
+
+echo "== apicheck (minSdk 10 against api-versions.xml)"
+python3 -I "$APP/tools/apicheck.py" "$OUT/classes" "$PLATFORM/data/api-versions.xml" "$JDK_BIN/javap" 10
+
+echo "== d8 --min-api 10"
+"$BUILD_TOOLS/d8" --release --min-api 10 --lib "$ANDROID_JAR" --classpath "$STUB" \
+  --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
+
+# Version: ../VERSION is the single source; the manifest must match it.
+VERSION="$(tr -d ' \n' < "$APP/../VERSION")"
+if ! grep -q "android:versionName=\"$VERSION\"" "$APP/AndroidManifest.xml"; then
+  echo "VERSION ($VERSION) and AndroidManifest versionName differ" >&2; exit 1
+fi
+echo "== aapt (v$VERSION)"
+"$BUILD_TOOLS/aapt" package -f -M "$APP/AndroidManifest.xml" -S "$APP/res" -I "$ANDROID_JAR" \
+  -F "$OUT/unsigned.apk"
+(cd "$OUT/dex" && "$BUILD_TOOLS/aapt" add "$OUT/unsigned.apk" classes.dex >/dev/null)
+
+echo "== zipalign"
+"$BUILD_TOOLS/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+
+if [[ ! -f "$KEYSTORE" ]]; then
+  echo "== creating self-signed key $KEYSTORE (PMCA does not check the chain)"
+  mkdir -p "$(dirname "$KEYSTORE")"
+  keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KS_PASS" -keypass "$KS_PASS" \
+    -alias superapp -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=pmca superapp" >/dev/null
+fi
+
+echo "== apksigner (v1 only)"
+"$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "pass:$KS_PASS" --ks-key-alias superapp \
+  --v1-signing-enabled true --v2-signing-enabled false --v3-signing-enabled false --v4-signing-enabled false \
+  --min-sdk-version 10 --out "$APK" "$OUT/aligned.apk"
+
+echo "== verify"
+"$APP/tools/verify.sh" "$APK"
+cp "$APK" "$OUT/superapp-$VERSION.apk"
+echo "versioned copy: build/superapp-$VERSION.apk"

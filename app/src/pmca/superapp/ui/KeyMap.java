@@ -1,0 +1,137 @@
+package pmca.superapp.ui;
+
+import android.view.KeyEvent;
+
+import java.lang.reflect.Field;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Turns key events into {@link Action}s.
+ *
+ * On a body, Sony keys arrive as Linux scan codes (KeyEvent.getScanCode()), the ScalarInput
+ * ISV_KEY_* / ISV_DIAL_* values. Those are read by name with reflection at run time, never from
+ * javac-inlined constants: ISV_KEY_ISO is 603 on a6000 and 681 on a6500 (where 603 is FOCUS_HOLD),
+ * see rea-datas/sdk/divergent_constants.txt. A name missing on a body is simply not mapped.
+ *
+ * On a phone/emulator the ScalarInput class does not exist; a keyboard map is used instead:
+ *
+ *   arrows / D-pad ......... UP DOWN LEFT RIGHT        Enter / D-pad centre ... ENTER
+ *   Esc, Backspace, M ...... MENU (back)               Delete (Fn+Backspace) .. DELETE
+ *   [  ] ................... control wheel CCW / CW    ,  . .................. upper dial CCW / CW
+ *   S ...................... shutter half (S1)         Space .................. shutter full (S2)
+ *   1  2 ................... C1  C2                    F ...................... Fn
+ *   D ...................... DISP                      P ...................... PLAY
+ *   I ...................... ISO                       Q ...................... exit app
+ *   H ...................... simulate HDMI cable (FakeDisplay only)
+ */
+public final class KeyMap {
+    public enum Action {
+        UP, DOWN, LEFT, RIGHT, ENTER, MENU, DELETE,
+        WHEEL_CW, WHEEL_CCW, DIAL_CW, DIAL_CCW, DIAL2_CW, DIAL2_CCW,
+        S1, S2, C1, C2, C3, FN, DISP, PLAY, ISO, AEL, MOVIE, EXIT,
+        /** Keyboard only: simulate plugging/unplugging HDMI (FakeDisplay). */
+        SIM_HDMI, SIM_TILT_LEFT, SIM_TILT_RIGHT
+    }
+
+    private final Map<Integer, Action> scan = new HashMap<Integer, Action>();
+    private final Map<Integer, Action> keys = new HashMap<Integer, Action>();
+    private final boolean sony;
+    private int isoScanCode = -1;
+
+    public KeyMap(boolean sonyRuntime) {
+        this.sony = sonyRuntime;
+        if (sonyRuntime) loadScalarInput();
+        loadKeyboard();
+    }
+
+    /** null if the event is not ours (let Android handle it). */
+    public Action map(KeyEvent e) {
+        if (sony) {
+            Action a = scan.get(e.getScanCode());
+            if (a != null) return a;
+        }
+        return keys.get(e.getKeyCode());
+    }
+
+    /** Scan code the body uses for ISO, -1 when unknown (for the debug screen). */
+    public int isoScanCode() { return isoScanCode; }
+
+    public int mappedScanCodes() { return scan.size(); }
+
+    private void loadScalarInput() {
+        Class<?> si;
+        try {
+            si = Class.forName("com.sony.scalar.sysutil.ScalarInput");
+        } catch (Throwable t) {
+            return;
+        }
+        put(si, "ISV_KEY_UP", Action.UP);
+        put(si, "ISV_KEY_DOWN", Action.DOWN);
+        put(si, "ISV_KEY_LEFT", Action.LEFT);
+        put(si, "ISV_KEY_RIGHT", Action.RIGHT);
+        put(si, "ISV_KEY_ENTER", Action.ENTER);
+        put(si, "ISV_KEY_MENU", Action.MENU);
+        put(si, "ISV_KEY_SK1", Action.MENU);
+        put(si, "ISV_KEY_DELETE", Action.DELETE);
+        put(si, "ISV_KEY_SK2", Action.DELETE);
+        put(si, "ISV_DIAL_KURU_CLOCKWISE", Action.WHEEL_CW);
+        put(si, "ISV_DIAL_KURU_COUNTERCW", Action.WHEEL_CCW);
+        put(si, "ISV_DIAL_1_CLOCKWISE", Action.DIAL_CW);
+        put(si, "ISV_DIAL_1_COUNTERCW", Action.DIAL_CCW);
+        put(si, "ISV_DIAL_2_CLOCKWISE", Action.DIAL2_CW);
+        put(si, "ISV_DIAL_2_COUNTERCW", Action.DIAL2_CCW);
+        put(si, "ISV_KEY_S1_1", Action.S1);
+        put(si, "ISV_KEY_S2", Action.S2);
+        put(si, "ISV_KEY_CUSTOM1", Action.C1);
+        put(si, "ISV_KEY_CUSTOM2", Action.C2);
+        put(si, "ISV_KEY_CUSTOM3", Action.C3);   // a6500 only; absent on a6000
+        put(si, "ISV_KEY_FN", Action.FN);
+        put(si, "ISV_KEY_DISP", Action.DISP);
+        put(si, "ISV_KEY_PLAY", Action.PLAY);
+        put(si, "ISV_KEY_AEL", Action.AEL);
+        put(si, "ISV_KEY_STASTOP", Action.MOVIE);
+        isoScanCode = put(si, "ISV_KEY_ISO", Action.ISO);
+    }
+
+    private int put(Class<?> si, String name, Action a) {
+        try {
+            Field f = si.getField(name);
+            int code = f.getInt(null);
+            if (code > 0 && !scan.containsKey(code)) scan.put(code, a);
+            return code;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    private void loadKeyboard() {
+        keys.put(KeyEvent.KEYCODE_DPAD_UP, Action.UP);
+        keys.put(KeyEvent.KEYCODE_DPAD_DOWN, Action.DOWN);
+        keys.put(KeyEvent.KEYCODE_DPAD_LEFT, Action.LEFT);
+        keys.put(KeyEvent.KEYCODE_DPAD_RIGHT, Action.RIGHT);
+        keys.put(KeyEvent.KEYCODE_DPAD_CENTER, Action.ENTER);
+        keys.put(KeyEvent.KEYCODE_ENTER, Action.ENTER);
+        keys.put(111 /* KEYCODE_ESCAPE, API 11 */, Action.MENU);
+        keys.put(KeyEvent.KEYCODE_DEL, Action.MENU);
+        keys.put(KeyEvent.KEYCODE_M, Action.MENU);
+        keys.put(112 /* KEYCODE_FORWARD_DEL, API 11 */, Action.DELETE);
+        keys.put(KeyEvent.KEYCODE_LEFT_BRACKET, Action.WHEEL_CCW);
+        keys.put(KeyEvent.KEYCODE_RIGHT_BRACKET, Action.WHEEL_CW);
+        keys.put(KeyEvent.KEYCODE_COMMA, Action.DIAL_CCW);
+        keys.put(KeyEvent.KEYCODE_PERIOD, Action.DIAL_CW);
+        keys.put(KeyEvent.KEYCODE_S, Action.S1);
+        keys.put(KeyEvent.KEYCODE_SPACE, Action.S2);
+        keys.put(KeyEvent.KEYCODE_1, Action.C1);
+        keys.put(KeyEvent.KEYCODE_2, Action.C2);
+        keys.put(KeyEvent.KEYCODE_3, Action.C3);
+        keys.put(KeyEvent.KEYCODE_F, Action.FN);
+        keys.put(KeyEvent.KEYCODE_D, Action.DISP);
+        keys.put(KeyEvent.KEYCODE_P, Action.PLAY);
+        keys.put(KeyEvent.KEYCODE_I, Action.ISO);
+        keys.put(KeyEvent.KEYCODE_Q, Action.EXIT);
+        keys.put(KeyEvent.KEYCODE_H, Action.SIM_HDMI);
+        keys.put(KeyEvent.KEYCODE_9, Action.SIM_TILT_LEFT);
+        keys.put(KeyEvent.KEYCODE_0, Action.SIM_TILT_RIGHT);
+    }
+}

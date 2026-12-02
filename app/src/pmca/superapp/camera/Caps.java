@@ -1,0 +1,63 @@
+package pmca.superapp.camera;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * What the current body supports. Filled once after open() from the getSupported* / getMin* /
+ * getMax* calls, so modes can hide themselves instead of failing at run time.
+ */
+public final class Caps {
+    /** Inclusive integer range. {@code min > max} means "not supported". */
+    public static final class Range {
+        public final int min, max;
+        public Range(int min, int max) { this.min = min; this.max = max; }
+        public boolean ok() { return min <= max && !(min == 0 && max == 0); }
+        public int clamp(int v) { return v < min ? min : (v > max ? max : v); }
+        public static final Range NONE = new Range(1, 0);
+        @Override public String toString() { return ok() ? (min + ".." + max) : "-"; }
+    }
+
+    public String bodyName = "?";
+    public int sdk;
+
+    // Recipe
+    public List<String> colorModes = new ArrayList<String>();
+    public List<String> whiteBalances = new ArrayList<String>();
+    public List<String> pictureEffects = new ArrayList<String>();
+    public List<String> droModes = new ArrayList<String>();
+    public Range contrast = Range.NONE, saturation = Range.NONE, sharpness = Range.NONE;
+    public Range wbAB = Range.NONE, wbGM = Range.NONE, colorTemp = Range.NONE, droLevel = Range.NONE;
+    /** Ranges of integer RecipeExtras (colour depth, effect levels), by wire key. Absent = unsupported. */
+    public java.util.Map<String, Range> extraRanges = new java.util.LinkedHashMap<String, Range>();
+    /** Allowed values of string RecipeExtras (effect options), by wire key. Absent = unsupported. */
+    public java.util.Map<String, List<String>> extraValues = new java.util.LinkedHashMap<String, List<String>>();
+
+    // Sequences
+    public boolean focusShift;
+    public Range focusShiftStep = Range.NONE;
+    /** Exposure compensation in index units (Camera.Parameters), and the EV per index. */
+    public Range expComp = Range.NONE;
+    public float expCompStep = 1f / 3f;
+    public boolean builtinInterval;
+    public List<Integer> builtinIntervalMs = new ArrayList<Integer>();
+    /** a6500 reports ui.bulb.supported; on a6000 the property does not exist, so we assume true. */
+    public boolean bulb = true;
+    public boolean silentShutter;
+    /** ISO AUTO minimum shutter (ParametersModifier.isSupportedAutoShutterSpeedLowLimit, both bodies). */
+    public boolean autoShutterLowLimit;
+    /** Widest still picture, for the pixel pitch (NPF rule). 0 = unknown. */
+    public int pictureWidthPx;
+    /** APS-C sensor width of both bodies (a6000 / a6500: 23.5 mm). */
+    public static final double SENSOR_WIDTH_MM = 23.5;
+
+    /** Pixel pitch in µm; a6000/a6500 (6000 px) ≈ 3.9. */
+    public double pixelPitchUm() { return pictureWidthPx > 0 ? SENSOR_WIDTH_MM * 1000.0 / pictureWidthPx : 3.9; }
+
+    public String summary() {
+        return bodyName + " (API " + sdk + ")"
+                + " focusShift=" + focusShift
+                + " builtinInterval=" + builtinInterval
+                + " silent=" + silentShutter;
+    }
+}
