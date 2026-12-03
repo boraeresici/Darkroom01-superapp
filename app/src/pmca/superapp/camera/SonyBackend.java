@@ -9,6 +9,7 @@ import android.view.SurfaceHolder;
 import com.sony.scalar.hardware.CameraEx;
 
 import pmca.compat.ScalarCompat;
+import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.core.Flat;
 import pmca.superapp.core.Recipe;
 import pmca.superapp.core.RecipeExtras;
@@ -221,7 +222,14 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
         cam.cancelTakePicture();
     }
 
-    public boolean shiftFocus(int steps) { return cam.shiftFocusPosition(steps); }
+    /** Second line of defence: never reaches shiftFocusPosition on a body BodyQuirks blocks (a6000 freeze). */
+    public boolean shiftFocus(int steps) {
+        if (caps == null || !caps.focusShift) {
+            Log.w(TAG, "shiftFocus blocked on " + name());
+            return false;
+        }
+        return cam.shiftFocusPosition(steps);
+    }
 
     public int getExposureCompensation() { return current().getExposureCompensation(); }
 
@@ -320,9 +328,12 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
         try { c.colorTemp = new Caps.Range(pm.getMinColorTemperatureForWhiteBalance(), pm.getMaxColorTemperatureForWhiteBalance()); } catch (RuntimeException ignored) {}
         try { c.droLevel = new Caps.Range(1, pm.getMaxDROLevel()); } catch (RuntimeException ignored) {}
         try {
-            c.focusShift = pm.isSupportedFocusShift();
+            c.focusShiftReported = pm.isSupportedFocusShift();
             c.focusShiftStep = new Caps.Range(pm.getMinFocusShift(), pm.getMaxFocusShift());
         } catch (RuntimeException ignored) {}
+        c.focusShift = BodyQuirks.focusShiftAllowed(model, c.sdk, c.focusShiftReported);
+        c.focusDriveParam = p.get("focus-drive-supported");
+        c.maxFocusDriveSpeedParam = p.get("max-focus-drive-speed");
         try {
             c.expComp = new Caps.Range(p.getMinExposureCompensation(), p.getMaxExposureCompensation());
             c.expCompStep = p.getExposureCompensationStep();

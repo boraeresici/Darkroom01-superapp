@@ -133,9 +133,10 @@ sekans bitince resim önizleme süresi eski hâline döner ve kameranın deklan�
 | ID | Ortam | Adımlar | Beklenen | Nereden |
 |---|---|---|---|---|
 | U-5.2.1 | L | Focus stack: 10 kare, adım 3, yakından uzağa | Logcat'te her kare için odak kaydırma + çekim | Logcat |
-| U-5.2.2 | A0, A5 | Elektronik odaklı bir lensle (kit lens) 15 kare, "Başlarken MF'ye al" açık | Kareler arasında odak düzlemi kayıyor; kart'ta 15 kare | Kart (kareleri karşılaştırın) |
-| U-5.2.3 | A0, A5 | Çok sayıda kare ile lens sonuna dayanma | Lens sonuna gelince o kareden sonra durur ve normal biter, çökmez | Ekran |
-| U-5.2.4 | A0, A5 | Manuel (elektroniksiz) lens | Hata mesajı ya da kontrollü bitiş; donma yok | Ekran |
+| U-5.2.2 | A5 | Elektronik odaklı bir lensle (kit lens) 15 kare, "Başlarken MF'ye al" açık | Kareler arasında odak düzlemi kayıyor; kart'ta 15 kare | Kart (kareleri karşılaştırın) |
+| U-5.2.3 | A5 | Çok sayıda kare ile lens sonuna dayanma | Lens sonuna gelince o kareden sonra durur ve normal biter, çökmez | Ekran |
+| U-5.2.4 | A5 | Manuel (elektroniksiz) lens | Hata mesajı ya da kontrollü bitiş; donma yok | Ekran |
+| U-5.2.5 | A0 | Kök menüde "Focus stack"e, Astro'da "Sonsuza odakla"ya bakın | Focus stack "gövde desteklemiyor" der, Sonsuza odakla görünmez. `shiftFocusPosition` a6000'i donduruyor (06 §1.1); a6000 bilinçli olarak kapalı. Cihaz bilgisi → "Focus shift" satırı gövdenin ham cevabını gösterir, not edin | Ekran |
 
 ### 5.3 Bracket
 
@@ -267,3 +268,17 @@ sekans bitince resim önizleme süresi eski hâline döner ve kameranın deklan�
 | U-11.4.2 | L (a6000 gibi), A0 | Ekran (HUD) sayfası | "Su terazisi" seçeneği yok; Cihaz bilgisi "hayır" | Ekran |
 | U-11.4.3 ⚠ | A5 | Kamerayı sağa ve sola yatırın | Çizgi doğru yönde ve doğru açıda eğilir. Cihaz bilgisi "ham" değeriyle açıyı karşılaştırın (README ⚠16). Kameranın kendi su terazisiyle aynı anda yeşil olmalı | Ekran |
 | U-11.4.4 | A5 | Dikey tutuş | Davranışı not edin (roll ekseni) | Gözlem |
+
+## 12. P0 korumaları (06 §1, 0.3.0)
+
+| ID | Ortam | Adımlar | Beklenen | Nereden |
+|---|---|---|---|---|
+| U-12.1 | J | `./build.sh test` | `testBodyQuirks`, `testUnknownKeyLog`, `testRawOnlyGuard*` geçer | Terminal |
+| U-12.2 | A0 | Cihaz bilgisi | "Focus shift: hayır" (gövde evet derse "(gövde: evet, a6000 kapısı)"), "Focus drive param" ve "Kalite (storage-fmt)" satırlarını not edin. Bunlar kapalı döngü odak (06 §2.3) için girdi | Ekran, fotoğraf |
+| U-12.3 | A0 | Kamera menüsünde Kalite = **RAW**. Super App → Interval → Başlat | Çekim başlamadan "Kalite: yalnız RAW" sayfası açılır, imleç "RAW+JPEG'e geç ve başlat"ta | Ekran |
+| U-12.4 | A0 | U-12.3'te "RAW+JPEG'e geç ve başlat" | Interval başlar, kartta RAW+JPEG çiftleri. Çıkıştan sonra kamera menüsünde Kalite yeniden **RAW** (SessionGuard) | Kart, kamera menüsü |
+| U-12.5 | A0 | U-12.3'te "Vazgeç" | Hiç çekim yok, kalite RAW kalır | Kart, kamera menüsü |
+| U-12.6 ⚠ | A0 | U-12.3'te "Yine de başlat", 5 kare (riski kabul ederek, kartta önemli dosya yokken) | **Bilgi toplamak için:** kamera yeniden başlıyor mu? Recipe Lab #100 `Camera.takePicture` yolunda görülmüş, bizim `burstableTakePicture` yolumuzda kanıtlanmadı. Sonuca göre "Yine de" seçeneği kalır ya da kaldırılır | Gözlem |
+| U-12.7 | A5 | Kalite RAW, Interval → Başlat | Soru sayfası **çıkmaz** (koruma yalnızca a6000) | Ekran |
+| U-12.8 | A0, A5 | Uygulama açıkken eşlenmemiş tuşlara basın (ör. AF/MF, Fn dışı tuşlar, ön tekerlek, gimbal bağlıysa gimbal deklanşör/kayıt/zoom tuşları). Sonra Cihaz bilgisi → "Tanınmayan tuşlar" | Her tuş `scan=… code=… ×n` olarak listelenir; `adb logcat -s SuperApp` varsa "unknown key" satırları. **Listeyi fotoğraflayın:** gimbal eşlemesi (06 §3) bu kodlarla yapılacak | Ekran, logcat |
+| U-12.9 ⚠ | A5 (+A0) | Gimbal (Weebill 3S) USB ile bağlı, kamerada USB Connection = PC Remote. Super App'i açın; sonra gimbal deklanşörüne basın; bir Interval sırasında da basın | Gözlem: uygulama açılıyor mu, gimbal tuşu U-12.8 listesine düşüyor mu, kameranın kendi çekimini mi tetikliyor, sekansı bozuyor mu | Gözlem, ekran |

@@ -258,6 +258,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         KeyMap.Action a = keys.map(event);
         if (a == null) {
+            if (event.getRepeatCount() == 0) Log.i(TAG, keys.noteUnknown(event.getScanCode(), keyCode));
             if (keyCode == KeyEvent.KEYCODE_BACK && !Platform.isSony()) { handle(KeyMap.Action.MENU); return true; }
             return super.onKeyDown(keyCode, event);
         }

@@ -4,6 +4,17 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
+## 0.3.0 (geliştiriliyor, dal `dev/0.3`), kamerada denenmedi
+
+- **a6000 odak kapısı:** `shiftFocusPosition` a6000'i donduruyor (OM-Kamera, webcontrol). `BodyQuirks` a6000'de
+  gövde ne derse desin kapatır; `SonyBackend.shiftFocus` ikinci kez kontrol eder. Focus stack ve "Sonsuza odakla"
+  a6000'de görünmez
+- **RAW-only koruması:** a6000'de kalite yalnız RAW iken uygulama deklanşörlü her sekans önce sorar: RAW+JPEG'e geç
+  (çıkışta geri döner) / yine de başlat / vazgeç
+- **Tanınmayan tuş logu:** eşlenmemiş her tuş logcat'e ve Cihaz bilgisi sayfasına (gimbal / uzaktan kumanda eşlemesi için)
+- Cihaz bilgisi: gövdenin ham focus-shift cevabı, `focus-drive-supported`, `max-focus-drive-speed`, `storage-fmt`
+- UAT: §12 (P0 korumaları, gimbal gözlemi), U-5.2.x a6500'e daraltıldı
+
 ## 0.2.0 (2026-12-02), kamerada denenmedi
 
 - **ISO AUTO min. enstantane** (Recipe/profil alanı, `auto-shutter-low-limit`; BetterManual tablosu, 8" değeri düzeltildi)

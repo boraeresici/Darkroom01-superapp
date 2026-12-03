@@ -2,6 +2,7 @@ package pmca.superapp.test;
 
 import pmca.superapp.camera.CameraMath;
 import pmca.superapp.camera.Caps;
+import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.core.Flat;
 import pmca.superapp.core.ProfileStore;
 import pmca.superapp.core.Recipe;
@@ -9,6 +10,7 @@ import pmca.superapp.core.RecipeExtras;
 import pmca.superapp.core.Recipes;
 import pmca.superapp.core.Sequencer;
 import pmca.superapp.core.SessionGuard;
+import pmca.superapp.ui.KeyMap;
 import pmca.superapp.ui.Menu;
 
 import java.io.File;
@@ -549,5 +551,34 @@ public final class CoreTests {
         ok(!it.adjust(1), "at max");
         eq(3, v[0], "max");
         eq("+3", it.value(), "signed display");
+    }
+
+    // ---------------------------------------------------------------- P0 (06 §1)
+
+    static void testBodyQuirks() {
+        ok(BodyQuirks.isGen1("ILCE-6000", 10), "a6000 by name");
+        ok(BodyQuirks.isGen1("", 10), "a6000 by API 10 when the name is missing");
+        ok(!BodyQuirks.isGen1("ILCE-6500", 16), "a6500");
+        ok(!BodyQuirks.focusShiftAllowed("ILCE-6000", 10, true), "a6000 blocked even if it reports support");
+        ok(BodyQuirks.focusShiftAllowed("ILCE-6500", 16, true), "a6500 allowed");
+        ok(!BodyQuirks.focusShiftAllowed("ILCE-6500", 16, false), "body says no");
+        ok(BodyQuirks.rawOnlyRisk("ILCE-6000", 10, "raw"), "a6000 RAW only");
+        ok(!BodyQuirks.rawOnlyRisk("ILCE-6000", 10, "rawjpeg"), "RAW+JPEG fine");
+        ok(!BodyQuirks.rawOnlyRisk("ILCE-6000", 10, null), "key absent");
+        ok(!BodyQuirks.rawOnlyRisk("ILCE-6500", 16, "raw"), "a6500 not affected");
+    }
+
+    static void testUnknownKeyLog() {
+        KeyMap k = new KeyMap(false);
+        eq("yok", k.unknownSummary(), "empty");
+        k.noteUnknown(1080, 0);
+        k.noteUnknown(1080, 0);
+        k.noteUnknown(1099, 0);
+        eq("scan=1080 code=0 ×2; scan=1099 code=0 ×1", k.unknownSummary(), "counted in order");
+        for (int i = 0; i < 40; i++) k.noteUnknown(2000 + i, 0);
+        int n = k.unknownSummary().split("; ").length;
+        eq(16, n, "bounded");
+        k.noteUnknown(1080, 0);
+        ok(k.unknownSummary().startsWith("scan=1080 code=0 ×3"), "known code still counted when full");
     }
 }

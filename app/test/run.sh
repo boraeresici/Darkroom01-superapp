@@ -15,7 +15,7 @@ S="$APP/src/pmca/superapp"
   "$S"/core/*.java "$S/camera/Caps.java" "$S/camera/CameraMath.java" "$S/camera/CameraBackend.java" \
   "$S/ui/Menu.java" "$S/ui/Navigator.java" "$S/ui/CleanHdmi.java" "$S/ui/ScreenSaver.java" "$S/platform/DisplayControl.java" "$S/ui/KeyMap.java" "$S/ui/Strings.java" \
   "$S/modes/Host.java" "$S/modes/RecipeMode.java" "$S/modes/ProfilesMode.java" \
-  "$S/modes/SequenceModes.java" "$S/modes/Steps.java" "$S/modes/AstroMode.java" \
+  "$S/modes/SequenceModes.java" "$S/modes/Steps.java" "$S/modes/AstroMode.java" "$S/modes/ShotGuard.java" \
   $(find "$APP/test/src" -name '*.java')
 echo "== CoreTests"
 "$JDK_BIN/java" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.CoreTests

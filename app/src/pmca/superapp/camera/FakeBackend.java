@@ -57,6 +57,7 @@ public final class FakeBackend implements CameraBackend {
         params.put("focus-mode", "auto");
         params.put(RecipeExtras.K_MIN_SHUTTER, String.valueOf(CameraMath.MIN_SHUTTER_RAW[18])); // 1/60
         params.put("drive-mode", "single");
+        params.put("storage-fmt", "jpeg");
         for (String t : RecipeExtras.DEPTH_TYPES) params.put(RecipeExtras.depthKey(t), "0");
         params.put("pe-toy-camera-effect", "normal");
         params.put("pe-toy-camera-tuning", "0");
@@ -99,6 +100,7 @@ public final class FakeBackend implements CameraBackend {
         caps.extraValues.put("pe-posterization-effect", Arrays.asList("posterization-color", "posterization-mono"));
         caps.extraValues.put("pe-miniature-focus-area", Arrays.asList("auto", "upper", "hcenter", "lower", "right", "vcenter", "left"));
         caps.focusShift = true;
+        caps.focusShiftReported = true;
         caps.focusShiftStep = new Caps.Range(-7, 7);
         caps.expComp = new Caps.Range(-15, 15);
         caps.expCompStep = 1f / 3f;

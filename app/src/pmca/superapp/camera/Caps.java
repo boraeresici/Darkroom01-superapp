@@ -34,8 +34,13 @@ public final class Caps {
     public java.util.Map<String, List<String>> extraValues = new java.util.LinkedHashMap<String, List<String>>();
 
     // Sequences
+    /** focusShift may be used: the body reports it AND BodyQuirks allows it (never on a6000). */
     public boolean focusShift;
+    /** Raw isSupportedFocusShift() answer, for the info page (⚠ a6000 value unknown). */
+    public boolean focusShiftReported;
     public Range focusShiftStep = Range.NONE;
+    /** "focus-drive-supported" / "max-focus-drive-speed" params, for the info page; null = key absent. */
+    public String focusDriveParam, maxFocusDriveSpeedParam;
     /** Exposure compensation in index units (Camera.Parameters), and the EV per index. */
     public Range expComp = Range.NONE;
     public float expCompStep = 1f / 3f;

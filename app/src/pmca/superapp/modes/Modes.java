@@ -2,6 +2,7 @@ package pmca.superapp.modes;
 
 import pmca.superapp.SuperActivity;
 import pmca.superapp.camera.Caps;
+import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.platform.Platform;
 import pmca.superapp.ui.CleanHdmi;
 import pmca.superapp.ui.HudView;
@@ -127,7 +128,11 @@ public final class Modes {
         p.add(new Menu.InfoItem("Kontrast / Doygunluk", c.contrast + " / " + c.saturation));
         p.add(new Menu.InfoItem("WB A-B / G-M", c.wbAB + " / " + c.wbGM));
         p.add(new Menu.InfoItem("Renk sıcaklığı", c.colorTemp.toString()));
-        p.add(new Menu.InfoItem("Focus shift", c.focusShift ? ("evet " + c.focusShiftStep) : "hayır"));
+        p.add(new Menu.InfoItem("Focus shift", (c.focusShift ? ("evet " + c.focusShiftStep) : "hayır")
+                + (c.focusShiftReported != c.focusShift ? " (gövde: evet, a6000 kapısı)" : "")));
+        p.add(new Menu.InfoItem("Focus drive param", c.focusDriveParam + " / hız " + c.maxFocusDriveSpeedParam));
+        p.add(new Menu.InfoItem("Kalite (storage-fmt)", String.valueOf(a.camera().debugParams().get(BodyQuirks.STORAGE_FMT))));
+        p.add(new Menu.InfoItem("Tanınmayan tuşlar", a.keyMap().unknownSummary()));
         p.add(new Menu.InfoItem("Dahili interval", c.builtinInterval ? ("evet, " + c.builtinIntervalMs.size() + " süre") : "hayır"));
         p.add(new Menu.InfoItem("Bulb", c.bulb ? "evet" : "hayır"));
         p.add(new Menu.InfoItem("Sessiz deklanşör", c.silentShutter ? "evet" : "hayır"));

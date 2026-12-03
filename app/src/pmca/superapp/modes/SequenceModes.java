@@ -101,10 +101,10 @@ final class SequenceModes {
         final int n = COUNT[ivCount];
         if (ivBuiltin && c.builtinInterval) {
             final int ms = nearest(c.builtinIntervalMs, (int) iv);
-            h.run("Interval (dahili)", builtinInterval(cam, ms, delay, n), n == 0 ? Long.MAX_VALUE / 4 : delay + (long) ms * n + 120000, dimScreen);
+            ShotGuard.run(h, "Interval (dahili)", builtinInterval(cam, ms, delay, n), n == 0 ? Long.MAX_VALUE / 4 : delay + (long) ms * n + 120000, dimScreen);
             return;
         }
-        h.run("Interval", new Sequencer.Program() {
+        ShotGuard.run(h, "Interval", new Sequencer.Program() {
             long t0 = -1;
             public Sequencer.Step next(int i) {
                 int k = i / 2;
@@ -188,7 +188,7 @@ final class SequenceModes {
             cam.write(m);
             h.settingsWritten();
         }
-        h.run("Focus stack", new Sequencer.Program() {
+        ShotGuard.run(h, "Focus stack", new Sequencer.Program() {
             boolean endReached;
             public Sequencer.Step next(int i) {
                 int k = i / 3;
@@ -258,7 +258,7 @@ final class SequenceModes {
         final float idxPerThird = (1f / 3f) / (c.expCompStep > 0 ? c.expCompStep : 1f / 3f);
         final int baseEv = shutter ? 0 : cam.getExposureCompensation();
         if (!shutter && !c.expComp.ok()) { h.toast("Pozlama telafisi desteklenmiyor"); return; }
-        h.run("Bracket", new Sequencer.Program() {
+        ShotGuard.run(h, "Bracket", new Sequencer.Program() {
             int applied; // shutter method: thirds currently applied (+ = longer)
             public Sequencer.Step next(int i) {
                 int k = i / 3;
@@ -314,7 +314,7 @@ final class SequenceModes {
         }
         final long ms = BULB_S[buDur] * 1000L, gap = GAP_S[buGap] * 1000L;
         final int reps = BULB_REPEAT[buRepeat];
-        h.run("Bulb", new Sequencer.Program() {
+        ShotGuard.run(h, "Bulb", new Sequencer.Program() {
             public Sequencer.Step next(int i) {
                 int k = i / 2;
                 if (reps > 0 && k >= reps) return null;

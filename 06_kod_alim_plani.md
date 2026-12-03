@@ -179,7 +179,7 @@ Bluetooth tarafında geliştirme **gerekmiyor / mümkün değil**: a6000 ve a650
 
 ## 4. Uygulama sırası (Fable değerlendirmesinden sonra)
 
-1. P0: `storage-fmt` koruması (kullanıcıya sorar); a6000'de `shiftFocusPosition` için sert kapı; tanınmayan tuş ve
+1. ✅ (0.3.0, `dev/0.3`) P0: `storage-fmt` koruması (kullanıcıya sorar); a6000'de `shiftFocusPosition` için sert kapı; tanınmayan tuş ve
    olay kodu logu (cihaz oturumunun verimini belirler). UAT senaryoları. Kamera gerekmez.
 2. pmca-timelapse `core/` (ExposureRamp, LenrGuard, StartTime) testleriyle → Holy Grail. CSV aç-yaz-kapat.
 3. Tanılama / CAPS dökümü (P2'den P1'e): ⚠ sorularının çoğunu tek cihaz oturumunda yanıtlar.

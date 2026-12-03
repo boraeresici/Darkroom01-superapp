@@ -14,6 +14,7 @@ import pmca.superapp.ui.CleanHdmi;
 import pmca.superapp.ui.KeyMap.Action;
 import pmca.superapp.ui.Menu;
 import pmca.superapp.ui.Navigator;
+import pmca.superapp.ui.Strings;
 
 import java.io.File;
 import java.lang.reflect.Method;
@@ -631,5 +632,74 @@ public final class ModeTests {
         ok(h.cam.held, "holding");
         h.seq.stop();
         ok(!h.cam.held, "released on stop");
+    }
+
+    // ---------------------------------------------------------------- tests: P0 guards (06 §1)
+
+    static TestHost rawOnlyA6000() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.caps.bodyName = "ILCE-6000";
+        h.cam.caps.sdk = 10;
+        h.cam.p.put("storage-fmt", "raw");
+        SequenceModes.ivInterval = 1; SequenceModes.ivCount = 1; // 2 s, 5 frames
+        h.select("Interval / time-lapse");
+        h.keys(Action.ENTER);
+        h.select("Başlat");
+        h.keys(Action.ENTER);
+        return h;
+    }
+
+    static void testRawOnlyGuardAsksFirst() throws Exception {
+        TestHost h = rawOnlyA6000();
+        eq(ShotGuard.TITLE, h.nav.top().title, "asks before shooting");
+        eq(ShotGuard.SWITCH, h.nav.top().selected().label, "cursor on the safe choice");
+        h.clk.runFor(30000);
+        eq(0, h.cam.log.size(), "no shot while asking");
+        eq("raw", h.cam.p.get("storage-fmt"), "quality not changed silently");
+    }
+
+    static void testRawOnlyGuardSwitchesThenRuns() throws Exception {
+        TestHost h = rawOnlyA6000();
+        h.keys(Action.ENTER);
+        eq("rawjpeg", h.cam.p.get("storage-fmt"), "switched to RAW+JPEG");
+        ok(h.cam.touched.contains("storage-fmt"), "touched, so SessionGuard restores it on exit");
+        eq(Strings.INTERVAL, h.nav.top().title, "question page closed");
+        h.clk.runFor(60000);
+        eq(5, h.cam.log.size(), "then shoots " + h.cam.log);
+    }
+
+    static void testRawOnlyGuardCancel() throws Exception {
+        TestHost h = rawOnlyA6000();
+        h.select(ShotGuard.CANCEL);
+        h.keys(Action.ENTER);
+        h.clk.runFor(60000);
+        eq(0, h.cam.log.size(), "cancelled");
+        eq("raw", h.cam.p.get("storage-fmt"), "untouched");
+        ok(!h.cam.touched.contains("storage-fmt"), "nothing to restore");
+    }
+
+    static void testRawOnlyGuardAnyway() throws Exception {
+        TestHost h = rawOnlyA6000();
+        h.select(ShotGuard.ANYWAY);
+        h.keys(Action.ENTER);
+        h.clk.runFor(60000);
+        eq(5, h.cam.log.size(), "user chose to shoot");
+        eq("raw", h.cam.p.get("storage-fmt"), "quality kept");
+    }
+
+    static void testRawOnlyNoQuestionOnA6500OrJpeg() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.caps.bodyName = "ILCE-6500"; h.cam.caps.sdk = 16;
+        h.cam.p.put("storage-fmt", "raw");
+        SequenceModes.ivInterval = 1; SequenceModes.ivCount = 1;
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(60000);
+        eq(5, h.cam.log.size(), "a6500 shoots directly");
+        TestHost j = new TestHost();
+        j.cam.caps.bodyName = "ILCE-6000"; j.cam.caps.sdk = 10;
+        j.cam.p.put("storage-fmt", "rawjpeg");
+        SequenceModes.startInterval(j, j.cam.caps);
+        j.clk.runFor(60000);
+        eq(5, j.cam.log.size(), "a6000 RAW+JPEG shoots directly");
     }
 }
