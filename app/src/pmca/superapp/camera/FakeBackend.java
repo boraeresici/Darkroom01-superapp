@@ -32,7 +32,7 @@ public final class FakeBackend implements CameraBackend {
     private final Caps caps = new Caps();
     private final Random rnd = new Random(1);
     private HistogramListener histListener;
-    private boolean open;
+    private volatile boolean open;
     private int shots;
     private int focusPos = 50;
     private int shutterIndex = 18; // index into CameraMath.SHUTTER: 1/60
@@ -146,6 +146,7 @@ public final class FakeBackend implements CameraBackend {
             touched.add(e.getKey());
         }
         Log.i(TAG, "write " + kv);
+        liveEvIndex = parseInt(params.get("exposure-compensation"));
         return kv.size();
     }
 
@@ -330,5 +331,73 @@ public final class FakeBackend implements CameraBackend {
                 handler.postDelayed(this, 200);
             }
         });
+    }
+
+    // ---------------------------------------------------------------- live frames
+
+    private byte[] liveJpeg;
+    private int liveEv = Integer.MIN_VALUE;
+    /** Copy of exposure-compensation for the live-frame thread (params is UI-thread only). */
+    private volatile int liveEvIndex;
+
+    /**
+     * A synthetic 640×427 JPEG (bright sky and sun for zebra, a sharp checkerboard and a soft blob for
+     * peaking), brightened by the exposure compensation; about 6 frames per second like the a6000.
+     */
+    public byte[] liveFrame() {
+        if (!open) return null;
+        try { Thread.sleep(160); } catch (InterruptedException ignored) {}
+        int ev = liveEvIndex;
+        synchronized (this) {
+            if (liveJpeg == null || ev != liveEv) {
+                liveJpeg = renderLive(ev);
+                liveEv = ev;
+            }
+            return liveJpeg;
+        }
+    }
+
+    public void stopLiveFrames() { Log.i(TAG, "stopLiveFrames"); }
+
+    private static int parseInt(String v) {
+        try { return v == null ? 0 : Integer.parseInt(v); } catch (NumberFormatException e) { return 0; }
+    }
+
+    private static byte[] renderLive(int ev) {
+        int w = 640, h = 427;
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        android.graphics.Paint p = new android.graphics.Paint();
+        float gain = (float) Math.pow(2, ev / 3.0);
+        p.setShader(new android.graphics.LinearGradient(0, 0, 0, h * 0.6f, scale(0xFF8FC0F0, gain), scale(0xFFF3E6C4, gain),
+                android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h * 0.6f, p);
+        p.setShader(new android.graphics.LinearGradient(0, h * 0.6f, 0, h, scale(0xFF3F7F3A, gain), scale(0xFF0E1A0C, gain),
+                android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, h * 0.6f, w, h, p);
+        p.setShader(null);
+        p.setColor(0xFFFFFFFF);
+        c.drawCircle(w * 0.8f, h * 0.2f, h * 0.08f, p);
+        int sq = 12, x0 = (int) (w * 0.38f), y0 = (int) (h * 0.4f);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 10; x++) {
+                p.setColor(((x + y) & 1) == 0 ? scale(0xFFE0E0E0, gain) : 0xFF202020);
+                c.drawRect(x0 + x * sq, y0 + y * sq, x0 + (x + 1) * sq, y0 + (y + 1) * sq, p);
+            }
+        }
+        p.setShader(new android.graphics.RadialGradient(w * 0.18f, h * 0.55f, h * 0.15f,
+                scale(0xFFC08060, gain), 0x00C08060, android.graphics.Shader.TileMode.CLAMP));
+        c.drawCircle(w * 0.18f, h * 0.55f, h * 0.15f, p);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(40000);
+        b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out);
+        b.recycle();
+        return out.toByteArray();
+    }
+
+    private static int scale(int argb, float g) {
+        int r = Math.min(255, Math.round(((argb >> 16) & 0xFF) * g));
+        int gg = Math.min(255, Math.round(((argb >> 8) & 0xFF) * g));
+        int bb = Math.min(255, Math.round((argb & 0xFF) * g));
+        return (argb & 0xFF000000) | (r << 16) | (gg << 8) | bb;
     }
 }

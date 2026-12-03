@@ -48,6 +48,7 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
     private boolean directShutter;
     private int focalRaw;
     private Runnable lensListener;
+    private final SonyLiveFrames live = new SonyLiveFrames();
 
     public String name() { return caps != null ? caps.bodyName : "Sony"; }
 
@@ -76,6 +77,7 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
             Log.w(TAG, "focal length listener: " + e);
         }
         caps = readCaps();
+        live.attach(cam);
         Log.i(TAG, "open " + caps.summary());
     }
 
@@ -92,6 +94,7 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
 
     public void close() {
         if (cam == null) return;
+        live.close(); // before anything else touches the camera
         try { if (bulbHeld) bulbStop(); } catch (RuntimeException ignored) {}
         try { stopBuiltinInterval(); } catch (RuntimeException ignored) {}
         try { if (directShutter) cam.stopDirectShutter(null); } catch (RuntimeException ignored) {}
@@ -355,6 +358,10 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
     public Map<String, String> debugParams() { return Flat.split(flatten()); }
 
     public void dumpCaps(DumpOut out) { SonyCapsDump.dump(cam, out); }
+
+    public byte[] liveFrame() { return live.frame(); }
+
+    public void stopLiveFrames() { live.stop(); }
 
     // ---------------------------------------------------------------- capabilities
 

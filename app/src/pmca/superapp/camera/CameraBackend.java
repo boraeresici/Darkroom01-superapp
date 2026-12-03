@@ -143,6 +143,18 @@ public interface CameraBackend {
 
     void stopBuiltinInterval();
 
+    // ---------------------------------------------------------------- live frames (zebra / peaking)
+
+    /**
+     * One JPEG frame of the live view (about 640 px wide), or null when none is ready. The exception
+     * to the UI-thread rule: called on the live-assist worker thread, and blocks until a frame arrives.
+     * Throws RuntimeException when the body refuses the preview sequence. ⚠ to verify on both bodies.
+     */
+    byte[] liveFrame();
+
+    /** Stops the preview sequence that liveFrame() started. Any thread; close() calls it too. */
+    void stopLiveFrames();
+
     // ---------------------------------------------------------------- debugging
 
     /** Sink for the diagnostics dump. begin() reaches the card before the call it names (a crash leaves its name last). */

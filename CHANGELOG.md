@@ -27,6 +27,10 @@ doğrulanana kadar 0.x.
 - **Ad: Darkroom Super App** (uygulama listesi; menü başlığında "Darkroom"). Paket `pmca.superapp` aynı kaldı,
   kurulu sürümün üstüne yazılır. README: örnek ekranlar (`docs/img/*.svg`, `app/tools/mkscreens.py`), Mermaid menü
   akışı, özellik tablosu
+- **Canlı kare: zebra / focus peaking / false color** (dal `feat/live-assist`, OM-Kamera MIT): `CameraSequence`
+  önizleme dizisinden JPEG kare, ayrı thread'de yarı boyutta çözülür, HUD'a şeffaf maske. Ekran sayfası: Zebra
+  %70–100, peaking Az/Orta/Çok + 4 renk, false color. Menüde, sekansta, deklanşöre basınca ve HUD gizliyken durur
+  (önizleme dizisi kapatılır); gövde kare vermezse 3 denemede vazgeçer ve bildirir. a6500'de denenmedi ⚠. UAT §16
 
 ## 0.2.0 (2026-12-02), kamerada denenmedi
 
