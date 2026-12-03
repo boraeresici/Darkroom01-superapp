@@ -1,7 +1,8 @@
 # Üçüncü taraf atıfları
 
 Super App kendi kodudur. Aşağıdaki MIT lisanslı projelerden **kalıp ve veri** alındı (refs/ altında klonlu).
-MIT lisansı, telif satırının ve lisans metninin korunmasını ister. Tam metinler: `../refs/<proje>/LICENSE*`.
+MIT lisansı, telif satırının ve lisans metninin korunmasını ister. Kod kopyalanan projelerin tam metni `licenses/` altında
+(repoya girer); diğerleri için `../refs/<proje>/LICENSE*`.
 
 | Kaynak | Lisans | Ne alındı | Nerede |
 |---|---|---|---|
@@ -9,6 +10,8 @@ MIT lisansı, telif satırının ve lisans metninin korunmasını ister. Tam met
 | jonasjuffinger/TimeLapse — © 2017 Jonas Juffinger | MIT | `burstableTakePicture()` → `onShutter` içinde `cancelTakePicture()` kalıbı; otomatik kapanma (`DAConnectionManagerService.apo`) yayını; ekranı kapatma (`switchDisplayOutputTo(DEVICE_ID_NONE / PANEL)`, `Display.java`) | `camera/SonyBackend.java`, `platform/Platform.java`, `platform/SonyDisplay.java` |
 | ma1co/PMCADemo, OpenMemories-Framework — © 2015/2016 ma1co | MIT | `BaseActivity` tuş eşleme yaklaşımı (`KeyEvent.getScanCode()` + `ScalarInput`), `AppInfoReceive` yayını | `ui/KeyMap.java`, `platform/Platform.java` |
 | ma1co/PMCA-HDMICam (dired fork) — © 2015 ma1co | MIT | Temiz HDMI yaklaşımı: canlı görüntünün üstüne hiçbir şey çizmemek; `DisplayManager` ekran durumu dinleyicisi ile HDMI algılama | `ui/CleanHdmi.java`, `platform/SonyDisplay.java` |
+| nathanrcast/pmca-timelapse @ 30bbb55 — © 2017 Jonas Juffinger, © 2023 Frosbe, © 2026 nathanrcast and TimeLapse+ contributors | MIT | **Kod kopyalandı (değiştirilerek):** Holy Grail karar ve durum sınıfları `ExposureRamp`, `RampController` ve testleri (`ExposureRampTest`, `RampControllerTest`); ölçüm kaynağı (`ProgramLineRangeOverListener.onEVRange`, `ExposureBridge`) ve uygulama sırası (`holyGrailSlot` / `applyRamp`). Lisans metni: `licenses/pmca-timelapse.txt` | `core/ExposureRamp.java`, `core/RampController.java`, `modes/HolyGrail.java`, `camera/SonyBackend.java`, `test/src/pmca/superapp/core/` |
+| rony-x2/OM-Kamera, hhb/sony-pmca-webcontrol | MIT | Kod yok, bulgu: `shiftFocusPosition` a6000'i donduruyor (OM-Kamera `Sequencer.java:1003`, webcontrol `docs/API.md:100`) | `core/BodyQuirks.java` |
 
 **Kullanılmayan:** voxivoid/recipe-lab-sony-pmca **GPL-3.0**. Kodu kopyalanırsa tüm APK GPL-3 olmak
 zorunda kalır. Bu yüzden ondan kod alınmadı; yalnızca WB kaydırma için hangi `Camera.Parameters`

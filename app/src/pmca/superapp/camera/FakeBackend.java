@@ -58,6 +58,7 @@ public final class FakeBackend implements CameraBackend {
         params.put(RecipeExtras.K_MIN_SHUTTER, String.valueOf(CameraMath.MIN_SHUTTER_RAW[18])); // 1/60
         params.put("drive-mode", "single");
         params.put("storage-fmt", "jpeg");
+        params.put("iso-sensitivity", "100");
         for (String t : RecipeExtras.DEPTH_TYPES) params.put(RecipeExtras.depthKey(t), "0");
         params.put("pe-toy-camera-effect", "normal");
         params.put("pe-toy-camera-tuning", "0");
@@ -127,6 +128,7 @@ public final class FakeBackend implements CameraBackend {
 
     public void close() {
         open = false;
+        meter = null;
         handler.removeCallbacksAndMessages(null);
         Log.i(TAG, "close shots=" + shots);
     }
@@ -212,6 +214,54 @@ public final class FakeBackend implements CameraBackend {
     public int inhibition() { return 0; }
 
     public void setHistogramListener(HistogramListener l) { histListener = l; }
+
+    // ---------------------------------------------------------------- Holy Grail: a fake sunset
+
+    private MeterListener meter;
+    private long meterT0;
+    private double sceneEv0;
+    /** Scene darkens this many EV per minute; ~5x a real sunset so the ramp is visible on a laptop. */
+    public double sunsetEvPerMin = 0.5;
+    private final Runnable meterTick = new Runnable() {
+        public void run() {
+            if (meter == null) return;
+            double minutes = (SystemClock.uptimeMillis() - meterT0) / 60000.0;
+            int thirds = (int) Math.round(3 * (sceneEv0 - sunsetEvPerMin * minutes + exposureStops()));
+            meter.onEv(thirds);
+            handler.postDelayed(this, 500);
+        }
+    };
+
+    /** log2(shutter s) + log2(ISO / 100): what the camera adds to the scene. */
+    private double exposureStops() {
+        int[] ss = getShutterSpeed();
+        double sec = ss[0] == CameraMath.BULB_NUM ? 30 : (double) ss[0] / ss[1];
+        int iso = getIso();
+        return Math.log(sec) / Math.log(2) + Math.log((iso > 0 ? iso : 100) / 100.0) / Math.log(2);
+    }
+
+    public boolean setMeterListener(MeterListener l) {
+        handler.removeCallbacks(meterTick);
+        meter = l;
+        if (l != null) {
+            meterT0 = SystemClock.uptimeMillis();
+            sceneEv0 = -exposureStops(); // starts on target
+            handler.post(meterTick);
+        }
+        return true;
+    }
+
+    public int getIso() {
+        try { return Integer.parseInt(params.get("iso-sensitivity")); } catch (RuntimeException e) { return 0; }
+    }
+
+    public boolean setIso(int iso) {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        m.put("iso-sensitivity", String.valueOf(iso));
+        write(m);
+        Log.i(TAG, "iso -> " + iso);
+        return true;
+    }
 
     /** A 16 mm f/3.5 kit lens at the wide end (raw assumed mm). */
     public int focalLengthRaw() { return 16; }

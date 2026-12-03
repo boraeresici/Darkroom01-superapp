@@ -134,6 +134,37 @@ public final class ModeTests {
         public void startBuiltinInterval(int ms, IntervalListener l) { builtinRunning = true; log.add("builtin start " + ms); l.onStarted(true); }
         public void stopBuiltinInterval() { if (builtinRunning) log.add("builtin stop t=" + clk.now()); builtinRunning = false; }
         public Map<String, String> debugParams() { return p; }
+        // Holy Grail: a scene that darkens sunsetEvPerMin per (virtual) minute; meter every 500 ms
+        MeterListener meter;
+        boolean meterSupported = true;
+        double sunsetEvPerMin = 1.0, scene0;
+        long meterT0;
+        int iso = 100;
+        final List<String> isoWrites = new ArrayList<String>();
+        double exposureStops() {
+            int[] ss = getShutterSpeed();
+            double sec = (double) ss[0] / ss[1];
+            return Math.log(sec) / Math.log(2) + Math.log(iso / 100.0) / Math.log(2);
+        }
+        int meterThirds() {
+            return (int) Math.round(3 * (scene0 - sunsetEvPerMin * (clk.now() - meterT0) / 60000.0 + exposureStops()));
+        }
+        public boolean setMeterListener(MeterListener l) {
+            if (!meterSupported) return false;
+            meter = l;
+            if (l != null) {
+                meterT0 = clk.now();
+                scene0 = -exposureStops();
+                clk.post(new Runnable() { public void run() {
+                    if (meter == null) return;
+                    meter.onEv(meterThirds());
+                    clk.post(this, 500);
+                } }, 0);
+            }
+            return true;
+        }
+        public int getIso() { return iso; }
+        public boolean setIso(int v) { iso = v; isoWrites.add(v + "@" + CameraMath.formatShutter(getShutterSpeed())); p.put("iso-sensitivity", String.valueOf(v)); touched.add("iso-sensitivity"); return true; }
         int focalRaw = 16, apX100 = 280;
         public int focalLengthRaw() { return focalRaw; }
         public void setLensListener(Runnable r) {}
@@ -229,6 +260,7 @@ public final class ModeTests {
         SequenceModes.brCount = 0; SequenceModes.brStep = 2; SequenceModes.brShutter = false;
         SequenceModes.buDur = 4; SequenceModes.buRepeat = 0; SequenceModes.buGap = 1;
         SequenceModes.dimScreen = false;
+        SequenceModes.ivHolyGrail = false; SequenceModes.ivHgMaxIso = pmca.superapp.core.ExposureRamp.DEFAULT_MAX_ISO_INDEX;
         AstroMode.focalIdx = 0; AstroMode.fIdx = 0; AstroMode.npfRule = true;
     }
 
@@ -701,5 +733,51 @@ public final class ModeTests {
         SequenceModes.startInterval(j, j.cam.caps);
         j.clk.runFor(60000);
         eq(5, j.cam.log.size(), "a6000 RAW+JPEG shoots directly");
+    }
+
+    // ---------------------------------------------------------------- Holy Grail (pmca-timelapse ramp)
+
+    static void testHolyGrailSunsetLengthensShutterThenIso() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.shutterIdx = 18;         // 1/60
+        h.cam.sunsetEvPerMin = 0.15;   // a real sunset: ~1 EV in 5-10 min
+        SequenceModes.ivHolyGrail = true;
+        SequenceModes.ivInterval = 6;  // 10 s: shutter may grow to 5 s (half the interval)
+        SequenceModes.ivCount = 0;     // endless
+        h.select("Interval / time-lapse");
+        h.keys(Action.ENTER);
+        h.select("Başlat");
+        h.keys(Action.ENTER);
+        h.clk.runFor(120 * 60000);     // 2 h: 18 EV darker, more than shutter (8.2 EV) + ISO (5 EV) can follow
+        h.seq.stop();
+        ok(h.cam.meter == null, "meter listener removed on stop");
+        double sec = (double) h.cam.getShutterSpeed()[0] / h.cam.getShutterSpeed()[1];
+        eq("5\"", CameraMath.formatShutter(h.cam.getShutterSpeed()), "shutter ramped up to half the 10 s interval");
+        eq(3200, h.cam.iso, "then ISO up to the default cap");
+        for (String w : h.cam.isoWrites) ok(w.endsWith("@5\""), "ISO only after the shutter hit its limit: " + h.cam.isoWrites);
+        ok(h.cam.log.size() >= 700, "kept shooting every 10 s: " + h.cam.log.size());
+        ok(h.cam.touched.contains("iso-sensitivity"), "ISO written through write path (restored on exit)");
+    }
+
+    static void testHolyGrailOffChangesNothing() throws Exception {
+        TestHost h = new TestHost();
+        SequenceModes.ivInterval = 6; SequenceModes.ivCount = 1;
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(5 * 60000);
+        ok(h.cam.meter == null, "no meter without Holy Grail");
+        eq(18, h.cam.shutterIdx, "shutter untouched");
+        eq(5, h.cam.log.size(), "5 shots");
+    }
+
+    static void testHolyGrailWithoutMeterStillShoots() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.meterSupported = false;
+        SequenceModes.ivHolyGrail = true;
+        SequenceModes.ivInterval = 6; SequenceModes.ivCount = 1;
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(5 * 60000);
+        eq(5, h.cam.log.size(), "shots continue");
+        eq(18, h.cam.shutterIdx, "no ramp without a meter");
+        ok(h.cam.log.get(0).length() > 0, "ok");
     }
 }

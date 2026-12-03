@@ -13,7 +13,11 @@ doğrulanana kadar 0.x.
   (çıkışta geri döner) / yine de başlat / vazgeç
 - **Tanınmayan tuş logu:** eşlenmemiş her tuş logcat'e ve Cihaz bilgisi sayfasına (gimbal / uzaktan kumanda eşlemesi için)
 - Cihaz bilgisi: gövdenin ham focus-shift cevabı, `focus-drive-supported`, `max-focus-drive-speed`, `storage-fmt`
-- UAT: §12 (P0 korumaları, gimbal gözlemi), U-5.2.x a6500'e daraltıldı
+- **Holy Grail (Interval):** pmca-timelapse'in (MIT) `ExposureRamp` + `RampController` karar kodu ve 32 testi alındı
+  (testler `org.junit` uyum katmanıyla değiştirilmeden koşuyor). Ölçüm `ProgramLineRangeOverListener.onEVRange`;
+  her karede en fazla 1/3 adım: kararırken önce enstantane (aralığın yarısına kadar) sonra ISO, aydınlanırken tersi.
+  Maks. ISO ayarı. FakeBackend'de sahte gün batımı. Lisans metni `app/licenses/`
+- UAT: §12 (P0 korumaları, gimbal gözlemi), §13 (Holy Grail), U-5.2.x a6500'e daraltıldı
 
 ## 0.2.0 (2026-12-02), kamerada denenmedi
 

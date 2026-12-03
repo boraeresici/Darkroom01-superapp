@@ -26,6 +26,14 @@ public interface CameraBackend {
         void onHistogram(short[] y);
     }
 
+    interface MeterListener {
+        /**
+         * Metered exposure level in 1/3 EV, 0 = on target (ProgramLineRangeOverListener.onEVRange; in M it is the
+         * metered-manual deviation). Arrives on the UI thread. ⚠ sign and rate to verify on the body.
+         */
+        void onEv(int thirds);
+    }
+
     interface IntervalListener {
         void onStarted(boolean ok);
         void onStopped();
@@ -99,6 +107,15 @@ public interface CameraBackend {
     int inhibition();
 
     void setHistogramListener(HistogramListener l);
+
+    /** Holy Grail meter; null removes it. Returns false if the body has no such listener. */
+    boolean setMeterListener(MeterListener l);
+
+    /** Current ISO; 0 = AUTO or unreadable. */
+    int getIso();
+
+    /** Writes a fixed ISO through {@link #write} (so SessionGuard restores it). Returns false if refused. */
+    boolean setIso(int iso);
 
     // ---------------------------------------------------------------- lens (Astro, 03 §4.3)
 

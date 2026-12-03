@@ -3,6 +3,7 @@ package pmca.superapp.modes;
 import pmca.superapp.camera.CameraBackend;
 import pmca.superapp.camera.CameraMath;
 import pmca.superapp.camera.Caps;
+import pmca.superapp.core.ExposureRamp;
 import pmca.superapp.core.Sequencer;
 import pmca.superapp.ui.Menu;
 import pmca.superapp.ui.Strings;
@@ -33,6 +34,10 @@ final class SequenceModes {
     // interval
     static int ivInterval = 4, ivCount = 6, ivDelay = 0; // indexes into the arrays above
     static boolean ivBuiltin;
+    // Holy Grail (software interval only); max ISO as an index into ExposureRamp.ISO_VALUES
+    static boolean ivHolyGrail;
+    static int ivHgMaxIso = ExposureRamp.DEFAULT_MAX_ISO_INDEX;
+    private static final int HG_ISO_MIN_INDEX = 9, HG_ISO_MAX_INDEX = 27; // 400 .. 25600
     // focus stack
     static int fsCount = 3, fsStep = 1, fsSettle = 2;
     static boolean fsFar = true, fsSetMf = true;
@@ -81,6 +86,23 @@ final class SequenceModes {
                 @Override public String hint() { return "Dahili: gövdenin interval kaydı (⚠ cihazda doğrulanacak)"; }
             });
         }
+        p.add(new Menu.ToggleItem("Holy Grail", Strings.ON, Strings.OFF, new Menu.Toggle() {
+            public boolean get() { return ivHolyGrail; }
+            public void set(boolean v) { ivHolyGrail = v; }
+        }) {
+            @Override public String hint() { return "Gün batımı/doğumu: ölçüme göre enstantane, sonra ISO (M modu, sabit ISO; yalnız Yazılım)"; }
+        });
+        p.add(new Menu.Item("Holy Grail maks. ISO") {
+            public String value() { return String.valueOf(ExposureRamp.ISO_VALUES[ivHgMaxIso]); }
+            public boolean enabled() { return ivHolyGrail; }
+            public boolean adjust(int dir) {
+                int n = Math.max(HG_ISO_MIN_INDEX, Math.min(HG_ISO_MAX_INDEX, ivHgMaxIso + dir));
+                if (n == ivHgMaxIso) return false;
+                ivHgMaxIso = n;
+                return true;
+            }
+            public boolean activate() { return false; }
+        });
         p.add(new Menu.Item("Toplam süre") {
             public String value() {
                 int n = COUNT[ivCount];
@@ -104,12 +126,16 @@ final class SequenceModes {
             ShotGuard.run(h, "Interval (dahili)", builtinInterval(cam, ms, delay, n), n == 0 ? Long.MAX_VALUE / 4 : delay + (long) ms * n + 120000, dimScreen);
             return;
         }
-        ShotGuard.run(h, "Interval", new Sequencer.Program() {
+        final HolyGrail hg = ivHolyGrail ? new HolyGrail(cam, iv / 1000.0, ivHgMaxIso) : null;
+        final int per = hg == null ? 2 : 3; // wait, [ramp], shoot
+        ShotGuard.run(h, hg == null ? "Interval" : "Interval + Holy Grail", new Sequencer.Program() {
             long t0 = -1;
             public Sequencer.Step next(int i) {
-                int k = i / 2;
+                int k = i / per, j = i % per;
                 if (n > 0 && k >= n) return null;
-                if (i % 2 == 0) {
+                if (i == 0 && hg != null) hg.start();
+                if (j == 1 && hg != null) return hg.step("ölçüm " + (k + 1));
+                if (j == 0) {
                     return new Sequencer.SimpleStep("bekle") {
                         public void run(final Sequencer.Ctx ctx) {
                             if (t0 < 0) t0 = ctx.now() + delay;     // absolute schedule: no drift
@@ -117,10 +143,10 @@ final class SequenceModes {
                         }
                     };
                 }
-                return Steps.shoot(cam, "kare " + (k + 1));
+                return Steps.shoot(cam, "kare " + (k + 1) + (hg == null ? "" : "  " + hg.status()));
             }
-            public int total() { return n == 0 ? -1 : 2 * n; }
-            public void cleanup() {}
+            public int total() { return n == 0 ? -1 : per * n; }
+            public void cleanup() { if (hg != null) hg.stop(); }
         }, Math.max(iv, delay) + 60000, dimScreen);
     }
 

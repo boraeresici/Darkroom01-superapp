@@ -96,6 +96,7 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
         try { stopBuiltinInterval(); } catch (RuntimeException ignored) {}
         try { if (directShutter) cam.stopDirectShutter(null); } catch (RuntimeException ignored) {}
         try { cam.setPreviewAnalizeListener(null); } catch (RuntimeException ignored) {}
+        setMeterListener(null);
         try { cam.setFocalLengthChangeListener(null); } catch (RuntimeException ignored) {}
         lensListener = null;
         try {
@@ -261,6 +262,37 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
                 l.onHistogram(d != null && d.hist != null ? d.hist.Y : null);
             }
         });
+    }
+
+    // ---------------------------------------------------------------- Holy Grail (pmca-timelapse ExposureBridge, MIT)
+
+    public boolean setMeterListener(final MeterListener l) {
+        if (cam == null) return false;
+        try {
+            if (l == null) { cam.setProgramLineRangeOverListener(null); return true; }
+            cam.setProgramLineRangeOverListener(new CameraEx.ProgramLineRangeOverListener() {
+                public void onAERange(boolean ae, boolean iris, boolean shutter, CameraEx c) {}
+                public void onEVRange(final int ev, CameraEx c) {
+                    handler.post(new Runnable() { public void run() { l.onEv(ev); } });
+                }
+                public void onMeteringRange(boolean outOfRange, CameraEx c) {}
+            });
+            return true;
+        } catch (Throwable t) { // RuntimeException, or NoSuchMethodError on an older firmware
+            Log.w(TAG, "meter listener: " + t);
+            return false;
+        }
+    }
+
+    public int getIso() {
+        try { return Math.max(0, cam.createParametersModifier(current()).getISOSensitivity()); } catch (RuntimeException e) { return 0; }
+    }
+
+    public boolean setIso(int iso) {
+        Camera.Parameters p = cam.createEmptyParameters();
+        cam.createParametersModifier(p).setISOSensitivity(iso);
+        Map<String, String> kv = Flat.split(p.flatten());
+        return !kv.isEmpty() && write(kv) == kv.size();
     }
 
     // ---------------------------------------------------------------- lens

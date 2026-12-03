@@ -282,3 +282,16 @@ sekans bitince resim önizleme süresi eski hâline döner ve kameranın deklan�
 | U-12.7 | A5 | Kalite RAW, Interval → Başlat | Soru sayfası **çıkmaz** (koruma yalnızca a6000) | Ekran |
 | U-12.8 | A0, A5 | Uygulama açıkken eşlenmemiş tuşlara basın (ör. AF/MF, Fn dışı tuşlar, ön tekerlek, gimbal bağlıysa gimbal deklanşör/kayıt/zoom tuşları). Sonra Cihaz bilgisi → "Tanınmayan tuşlar" | Her tuş `scan=… code=… ×n` olarak listelenir; `adb logcat -s SuperApp` varsa "unknown key" satırları. **Listeyi fotoğraflayın:** gimbal eşlemesi (06 §3) bu kodlarla yapılacak | Ekran, logcat |
 | U-12.9 ⚠ | A5 (+A0) | Gimbal (Weebill 3S) USB ile bağlı, kamerada USB Connection = PC Remote. Super App'i açın; sonra gimbal deklanşörüne basın; bir Interval sırasında da basın | Gözlem: uygulama açılıyor mu, gimbal tuşu U-12.8 listesine düşüyor mu, kameranın kendi çekimini mi tetikliyor, sekansı bozuyor mu | Gözlem, ekran |
+
+## 13. Holy Grail (Interval, pmca-timelapse rampası, 0.3.0)
+
+Ön koşul: mod kadranı **M**, ISO **sabit** (AUTO'da yalnız enstantane kayar), Yöntem = Yazılım.
+
+| ID | Ortam | Adımlar | Beklenen | Nereden |
+|---|---|---|---|---|
+| U-13.1 | J | `./build.sh test` | `ExposureRampTest` + `RampControllerTest` (32, referanstan alınan testler) ve `testHolyGrail*` geçer | Terminal |
+| U-13.2 | L | Interval: aralık 10 sn, sınırsız, Holy Grail Açık → Başlat. 10 dk izleyin | Sahte sahne dakikada 0,5 EV kararır. İlerleme satırında "HG 1/60 ISO 100", sonra enstantane 1/3'er adımla uzar, 5"'ye gelince ISO artar. `adb logcat -s FakeCam` | Ekran, logcat |
+| U-13.3 ⚠ | A0, A5 | M, ISO 100, 1/60. Holy Grail Açık, aralık 5 sn. Lensi elle kapatın / açın (ya da ışığı kısın) | **Doğrulanacak:** ölçüm geliyor mu ("HG: gövde ölçüm göndermiyor" çıkmamalı), işaret doğru mu (karanlıkta enstantane **uzamalı**). Ters giderse `onEVRange` işareti çevrilecek | Ekran |
+| U-13.4 ⚠ | A0, A5 | Gerçek gün batımı, aralık 10 sn, 60–90 dk | Kareler arasında parlaklık sıçraması ≤ 1/3 EV; enstantane aralığın yarısını geçmez; ISO yalnız enstantane sınırdayken artar; maks. ISO'yu geçmez | Kart (kareleri sıralı izleyin) |
+| U-13.5 | A0, A5 | U-13.4'ten sonra uygulamadan çıkın (Geri yükle) | ISO başlangıç değerine döner. Enstantane **dönmez** (gövdenin `adjustShutterSpeed` ile kaydırıldı); not edin | Kamera menüsü |
+| U-13.6 | A0, A5 | ISO AUTO ile Holy Grail | Çökme yok; ilerlemede "ISO AUTO", yalnız enstantane kayar | Ekran |
