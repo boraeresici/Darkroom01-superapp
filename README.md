@@ -1,5 +1,14 @@
 # Darkroom Super App
 
+> [!CAUTION]
+> **Uygulama şu an kullanım için risklidir.** Mevcut geliştirmeler tamamlandı ve proje **kamera testleri
+> aşamasında**; hiçbir özellik henüz gerçek bir a6000 ya da a6500'de doğrulanmadı. Kamerayı dondurabilir, yeniden
+> başlatabilir, ayarlarını değiştirebilir ya da kareleri kaydetmeyebilir. Önemli çekimlerde, değerli verisi olan
+> kartla ve tek kameranızla **kullanmayın**. Denemek isterseniz yalnızca boş/yedekli bir kartla, yedek pil hazırken ve
+> önce `04_uat_senaryolari.md` §15 (tanılama dökümü) ile başlayın. Sorumluluk kullanıcıdadır.
+>
+> *Not tested on a camera yet: use at your own risk, never with a card or a shoot you cannot afford to lose.*
+
 **Sony a6000 ve a6500 için tek APK:** film tarifleri, Holy Grail time-lapse, focus stack, bracket, bulb, astro
 yardımcısı, temiz HDMI ve HUD. PlayMemories Camera Apps / OpenMemories üzerinde çalışır, kameranın kendi menüsünde
 olmayan ya da eksik kalan işleri tek uygulamada toplar.
