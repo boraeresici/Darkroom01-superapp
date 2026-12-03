@@ -259,6 +259,9 @@ public final class ModeTests {
     static void ok(boolean c, String what) { if (!c) throw new AssertionError(what); }
 
     public static void main(String[] a) throws Exception {
+        // The tests check the Turkish labels; testLanguage* switch to English and back.
+        pmca.superapp.core.Lang.set(pmca.superapp.core.Lang.TR);
+        pmca.superapp.ui.Strings.apply();
         int n = 0, fail = 0;
         for (Method m : ModeTests.class.getDeclaredMethods()) {
             if (!m.getName().startsWith("test")) continue;
@@ -706,8 +709,8 @@ public final class ModeTests {
 
     static void testRawOnlyGuardAsksFirst() throws Exception {
         TestHost h = rawOnlyA6000();
-        eq(ShotGuard.TITLE, h.nav.top().title, "asks before shooting");
-        eq(ShotGuard.SWITCH, h.nav.top().selected().label, "cursor on the safe choice");
+        eq(ShotGuard.title(), h.nav.top().title, "asks before shooting");
+        eq(ShotGuard.switchLabel(), h.nav.top().selected().label, "cursor on the safe choice");
         h.clk.runFor(30000);
         eq(0, h.cam.log.size(), "no shot while asking");
         eq("raw", h.cam.p.get("storage-fmt"), "quality not changed silently");
@@ -725,7 +728,7 @@ public final class ModeTests {
 
     static void testRawOnlyGuardCancel() throws Exception {
         TestHost h = rawOnlyA6000();
-        h.select(ShotGuard.CANCEL);
+        h.select(ShotGuard.cancel());
         h.keys(Action.ENTER);
         h.clk.runFor(60000);
         eq(0, h.cam.log.size(), "cancelled");
@@ -735,7 +738,7 @@ public final class ModeTests {
 
     static void testRawOnlyGuardAnyway() throws Exception {
         TestHost h = rawOnlyA6000();
-        h.select(ShotGuard.ANYWAY);
+        h.select(ShotGuard.anyway());
         h.keys(Action.ENTER);
         h.clk.runFor(60000);
         eq(5, h.cam.log.size(), "user chose to shoot");

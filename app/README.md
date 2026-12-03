@@ -31,7 +31,7 @@ Bu dosyayı saklayın.
 | `src/pmca/superapp/modes/` | Recipe (+ pozlama telafisi, renk derinliği, efekt alt ayarları), Profiller, Interval, Focus stack, Bracket, Bulb, Temiz HDMI sayfası |
 | `src/pmca/superapp/platform/` | Sony çalışma ortamı tespiti (sınıf varlığıyla, `Build.MODEL` değil), launcher yayınları, çıkış, `DisplayControl` (`SonyDisplay` / `FakeDisplay`) |
 | `tools/lut_fit.py` | LUT (.cube / HaldCLUT) → tarif ayarları. Sadece laptop; LUT dosyaları APK'ya girmez |
-| `../rea-datas/sdk/compat/src` | `ScalarCompat` (a6500'e özgü çağrılar). Derlemeye kaynak olarak girer; `rea-datas/` repoda değil, yerelde olmalı |
+| `src/pmca/compat/` | `ScalarCompat` (a6500'e özgü çağrılar, reflection). Sony stub jar repoda değil: yolu `SONY_SDK` ya da `local.sdk` |
 | `test/` | JVM testleri (`CoreTests`, `ModeTests`) |
 
 ## Çalışma kuralları (kodda uygulanıyor)
@@ -127,7 +127,7 @@ a6000: `pmca-console install -f build/superapp.apk`. a6500: `prd/00_on_kontrol.m
 4. **`getInhibitionInfo()`** boştayken 0 mı dönüyor?
 5. **WB kaydırma:** `light-balance`/`color-compensation` anahtarları beyaz dengesi menüsündeki A-B/G-M
    değerleriyle aynı mı? Yoksa `white-balance-shift-lb/cc` (+ `white-balance-shift-mode`) mı gerekiyor?
-6. **Font:** gövdenin fontunda Türkçe karakterler (ş, ğ, ı) ve ▲▼◀▶● simgeleri görünüyor mu? (`ui/Strings.java`)
+6. **Font:** gövdenin fontunda Türkçe karakterler (ş, ğ, ı) ve ▲▼◀▶● simgeleri görünüyor mu? (Türkçe arayüzde; varsayılan İngilizce. `core/Lang`, `ui/Strings.java`)
 7. **Toplu `setParameters`:** gövde bir anahtarı reddederse ne oluyor? Kod bu durumda tek tek yazmayı deniyor.
 8. **Sadece HDMI temiz çıkış:** `setOSDOutput(DEVICE_ID_HDMI, OSD_OUTPUT_OFF)` iki gövdede de çalışıyor mu,
    çıkışta OSD geri geliyor mu?

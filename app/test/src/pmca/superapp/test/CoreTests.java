@@ -38,6 +38,9 @@ public final class CoreTests {
     static void ok(boolean c, String what) { if (!c) throw new AssertionError(what); }
 
     public static void main(String[] a) throws Exception {
+        // The tests check the Turkish labels; testLanguage* switch to English and back.
+        pmca.superapp.core.Lang.set(pmca.superapp.core.Lang.TR);
+        pmca.superapp.ui.Strings.apply();
         int n = 0;
         for (Method m : CoreTests.class.getDeclaredMethods()) {
             if (!m.getName().startsWith("test")) continue;
@@ -554,6 +557,29 @@ public final class CoreTests {
     }
 
     // ---------------------------------------------------------------- P0 (06 §1)
+
+    static void testLanguageSwitch() {
+        try {
+            pmca.superapp.core.Lang.set("xx");
+            ok(!pmca.superapp.core.Lang.isTurkish(), "unknown code falls back to English");
+            pmca.superapp.core.Lang.set(pmca.superapp.core.Lang.EN);
+            pmca.superapp.ui.Strings.apply();
+            eq("Start", pmca.superapp.ui.Strings.START, "English start");
+            eq("Off", pmca.superapp.core.LiveAnalysis.zebraLabel(0), "English zebra off");
+            eq("90 %", pmca.superapp.core.LiveAnalysis.zebraLabel(3), "English zebra level");
+            eq("High", pmca.superapp.core.LiveAnalysis.peakLabel(3), "English peaking");
+            eq("Colour depth: Red", pmca.superapp.core.RecipeExtras.ALL[2].label(), "English depth label");
+            eq("Red", pmca.superapp.core.RecipeExtras.ALL[2].shortLabel(), "English short label");
+            pmca.superapp.core.Lang.set(pmca.superapp.core.Lang.TR);
+            pmca.superapp.ui.Strings.apply();
+            eq("Başlat", pmca.superapp.ui.Strings.START, "Turkish start");
+            eq("Renk derinliği: Kırmızı", pmca.superapp.core.RecipeExtras.ALL[2].label(), "Turkish depth label");
+            eq("tr", pmca.superapp.core.Lang.code(), "code");
+        } finally {
+            pmca.superapp.core.Lang.set(pmca.superapp.core.Lang.TR);
+            pmca.superapp.ui.Strings.apply();
+        }
+    }
 
     static void testBodyQuirks() {
         ok(BodyQuirks.isGen1("ILCE-6000", 10), "a6000 by name");

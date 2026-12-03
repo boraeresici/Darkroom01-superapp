@@ -13,7 +13,10 @@ import android.view.View;
  * preview itself is never modified.
  */
 public final class HudView extends View {
-    public static final String[] FRAMES = {"Yok", "2.39:1", "16:9", "4:5", "1:1"};
+    public static final String[] FRAMES = {"-", "2.39:1", "16:9", "4:5", "1:1"};
+
+    /** Frame name for menus and toasts; index 0 is "none" in the current language. */
+    public static String frameName(int i) { return i == 0 ? pmca.superapp.core.Lang.t("None", "Yok") : FRAMES[i]; }
     private static final float[] FRAME_RATIO = {0, 2.39f, 16f / 9f, 4f / 5f, 1f};
 
     public boolean grid = true;

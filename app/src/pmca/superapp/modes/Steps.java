@@ -1,5 +1,6 @@
 package pmca.superapp.modes;
 
+import pmca.superapp.core.Lang;
 import pmca.superapp.camera.CameraBackend;
 import pmca.superapp.core.Sequencer;
 
@@ -22,7 +23,7 @@ final class Steps {
                 }
                 cam.takePicture(new CameraBackend.ShotCallback() {
                     public void onShot(boolean ok) {
-                        if (ok) ctx.done(); else ctx.fail("çekim hatası");
+                        if (ok) ctx.done(); else ctx.fail(Lang.t("shot failed", "çekim hatası"));
                     }
                 });
             }
@@ -43,7 +44,7 @@ final class Steps {
                 cam.bulbStart(new CameraBackend.ShotCallback() {
                     public void onShot(boolean ok) {
                         held = false;
-                        if (ok) ctx.done(); else ctx.fail("pozlama hatası");
+                        if (ok) ctx.done(); else ctx.fail(Lang.t("exposure failed", "pozlama hatası"));
                     }
                 });
                 ctx.after(ms, new Runnable() {

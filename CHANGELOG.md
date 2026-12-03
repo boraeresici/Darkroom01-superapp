@@ -4,7 +4,7 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
-## 0.3.0 (geliştiriliyor, dal `dev/0.3`), kamerada denenmedi
+## 0.3.0 (2026-12-03, test build `dist/darkroom-0.3.0.apk`), kamerada denenmedi
 
 - **a6000 odak kapısı:** `shiftFocusPosition` a6000'i donduruyor (OM-Kamera, webcontrol). `BodyQuirks` a6000'de
   gövde ne derse desin kapatır; `SonyBackend.shiftFocus` ikinci kez kontrol eder. Focus stack ve "Sonsuza odakla"
@@ -31,6 +31,14 @@ doğrulanana kadar 0.x.
   önizleme dizisinden JPEG kare, ayrı thread'de yarı boyutta çözülür, HUD'a şeffaf maske. Ekran sayfası: Zebra
   %70–100, peaking Az/Orta/Çok + 4 renk, false color. Menüde, sekansta, deklanşöre basınca ve HUD gizliyken durur
   (önizleme dizisi kapatılır); gövde kare vermezse 3 denemede vazgeçer ve bildirir. a6500'de denenmedi ⚠. UAT §16
+- **İki dil:** varsayılan İngilizce, Ekran (HUD) → Language / Dil ile Türkçe. Metinler kullanıldıkları yerde iki dilli
+  (`core/Lang.t("en", "tr")`); dil değişince menü baştan kurulur, seçim saklanır. Log, CSV ve tanılama dökümü İngilizce
+- **Hakkında (About) sayfası:** sürüm, hedef gövdeler (a6000, a6500), denenmemiş (a6300, a5100, a5000) ve çalışmayan
+  gövdeler (a6100/a6400/a6600/a6700: PlayMemories Camera Apps yok), uyarı, atıflar
+- **Test kurulumu:** `./build.sh dist` APK'yı `dist/darkroom-<sürüm>.apk` + `SHA256SUMS` olarak repoya koyar. README:
+  uyumluluk tablosu, kurulum adımları, kamera test durumu tablosu (CAUTION notundan bağlantılı)
+- **Derleme:** `ScalarCompat` uygulama kaynağına alındı (`app/src/pmca/compat/`); dışarıdan yalnız Sony stub jar
+  gerekir, yolu `SONY_SDK` ya da git dışındaki `app/local.sdk`. Sürüm 0.3.0, versionCode 3
 
 ## 0.2.0 (2026-12-02), kamerada denenmedi
 
