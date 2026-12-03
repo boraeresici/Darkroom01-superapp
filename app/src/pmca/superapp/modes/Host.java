@@ -29,6 +29,18 @@ public interface Host {
      */
     void run(String title, Sequencer.Program p, long stepTimeoutMs, boolean dimScreen);
 
+    /** Real wall time (camera RTC on a body). */
+    pmca.superapp.core.WallTime wallNow();
+
+    /** The sequencer clock (uptime ms), the time base of LOG.CSV rows. */
+    long uptimeMs();
+
+    /**
+     * Appends text to a file under the card root, asynchronously, opening and closing it each time
+     * (never held open: see platform/CardWriter). firstLineIfNew goes first into a new file.
+     */
+    void appendCard(String relPath, String firstLineIfNew, String text);
+
     boolean keepOnExit();
 
     void setKeepOnExit(boolean keep);

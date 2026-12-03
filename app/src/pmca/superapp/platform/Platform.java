@@ -39,6 +39,28 @@ public final class Platform {
     }
 
     /** FakeBackend unless the Scalar classes are present. Extra "fake6500" switches the fake body. */
+    private static final pmca.superapp.core.WallClock SYSTEM_CLOCK = new pmca.superapp.core.WallClock() {
+        public pmca.superapp.core.WallTime now() {
+            long ms = System.currentTimeMillis();
+            return new pmca.superapp.core.WallTime(ms, java.util.TimeZone.getDefault().getOffset(ms), pmca.superapp.core.WallTime.SOURCE_SYSTEM);
+        }
+    };
+    private static pmca.superapp.core.WallClock wall;
+
+    /**
+     * Real wall time: the camera RTC on a body (System.currentTimeMillis counts from boot there), the
+     * system clock elsewhere or if the RTC call fails (once, then for good; pmca-timelapse Clocks, MIT).
+     */
+    public static synchronized pmca.superapp.core.WallClock wallClock() {
+        if (wall == null) {
+            if (!isSony()) wall = SYSTEM_CLOCK;
+            else wall = new pmca.superapp.core.FallbackWallClock(new SonyClock(), SYSTEM_CLOCK, new pmca.superapp.core.FallbackWallClock.Notice() {
+                public void fellBack(Throwable cause) { Log.e("SuperApp", "camera clock unavailable, using system clock: " + cause); }
+            });
+        }
+        return wall;
+    }
+
     public static CameraBackend createBackend(Activity a) {
         if (isSony()) {
             try {

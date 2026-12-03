@@ -21,7 +21,7 @@ final class HolyGrail {
     private final RampController ctl;
     private String status = "HG: ölçüm bekleniyor";
 
-    HolyGrail(CameraBackend cam, double intervalSec, int maxIsoIndex) {
+    HolyGrail(CameraBackend cam, double intervalSec, int maxIsoIndex, boolean lenr) {
         this.cam = cam;
         RampController.Settings s = new RampController.Settings();
         s.holyGrail = true;
@@ -34,7 +34,7 @@ final class HolyGrail {
         s.deadbandIndex = 3;                   // 0.3 EV
         s.holyGrailAllowExposureUp = true;     // sunset
         s.holyGrailAllowExposureDown = true;   // sunrise
-        ctl = new RampController(new ExposureRamp(), s, 1, false);
+        ctl = new RampController(new ExposureRamp(), s, 1, lenr); // LENR on: each frame costs twice its exposure
     }
 
     private boolean started;
@@ -53,6 +53,9 @@ final class HolyGrail {
     }
 
     void stop() { if (started) cam.setMeterListener(null); started = false; }
+
+    /** Last meter reading in 1/3 EV, or null. */
+    Integer lastThirds() { return lastThirds; }
 
     /** Short text for the progress line, e.g. "HG 1/30 ISO 400". */
     String status() { return status; }

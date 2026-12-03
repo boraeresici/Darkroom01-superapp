@@ -59,6 +59,7 @@ public final class FakeBackend implements CameraBackend {
         params.put("drive-mode", "single");
         params.put("storage-fmt", "jpeg");
         params.put("iso-sensitivity", "100");
+        params.put("long-exposure-nr", "true"); // the body default
         for (String t : RecipeExtras.DEPTH_TYPES) params.put(RecipeExtras.depthKey(t), "0");
         params.put("pe-toy-camera-effect", "normal");
         params.put("pe-toy-camera-tuning", "0");
@@ -248,6 +249,16 @@ public final class FakeBackend implements CameraBackend {
             sceneEv0 = -exposureStops(); // starts on target
             handler.post(meterTick);
         }
+        return true;
+    }
+
+    public Boolean longExposureNr() { return Boolean.valueOf("true".equals(params.get("long-exposure-nr"))); }
+
+    public boolean setLongExposureNr(boolean on) {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        m.put("long-exposure-nr", String.valueOf(on));
+        write(m);
+        Log.i(TAG, "long-exposure-nr -> " + on);
         return true;
     }
 

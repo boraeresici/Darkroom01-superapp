@@ -111,6 +111,12 @@ public interface CameraBackend {
     /** Holy Grail meter; null removes it. Returns false if the body has no such listener. */
     boolean setMeterListener(MeterListener l);
 
+    /** Long-exposure noise reduction: TRUE / FALSE, or null when the body has none or it cannot be read. */
+    Boolean longExposureNr();
+
+    /** Sets long-exposure NR through {@link #write} (SessionGuard restores it). Returns false if refused. */
+    boolean setLongExposureNr(boolean on);
+
     /** Current ISO; 0 = AUTO or unreadable. */
     int getIso();
 

@@ -181,8 +181,8 @@ Bluetooth tarafında geliştirme **gerekmiyor / mümkün değil**: a6000 ve a650
 
 1. ✅ (0.3.0, `dev/0.3`) P0: `storage-fmt` koruması (kullanıcıya sorar); a6000'de `shiftFocusPosition` için sert kapı; tanınmayan tuş ve
    olay kodu logu (cihaz oturumunun verimini belirler). UAT senaryoları. Kamera gerekmez.
-2. 🟡 (0.3.0) pmca-timelapse `core/`: ✅ ExposureRamp + RampController + testleri → Holy Grail (Interval).
-   Kalan: LenrGuard, StartTime (saat hh:mm), ShotLogCsv (aç-yaz-kapat).
+2. ✅ (0.3.0) pmca-timelapse `core/`: ExposureRamp + RampController → Holy Grail; LenrGuard, StartTime (kamera RTC),
+   ShotLogCsv (`DARKROOM/LOG.CSV`, aç-yaz-kapat). 67 referans testi `org.junit` uyum katmanıyla.
 3. Tanılama / CAPS dökümü (P2'den P1'e): ⚠ sorularının çoğunu tek cihaz oturumunda yanıtlar.
 4. Canlı kare + zebra / peaking / false color (ayrı thread).
 5. Kapalı döngü odak: önce a6500, cihaz teyidinden sonra.

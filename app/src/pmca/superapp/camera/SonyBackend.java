@@ -284,6 +284,22 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
         }
     }
 
+    public Boolean longExposureNr() {
+        try {
+            CameraEx.ParametersModifier pm = cam.createParametersModifier(current());
+            return pm.isSupportedLongExposureNR() ? Boolean.valueOf(pm.getLongExposureNR()) : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    public boolean setLongExposureNr(boolean on) {
+        Camera.Parameters p = cam.createEmptyParameters();
+        cam.createParametersModifier(p).setLongExposureNR(on);
+        Map<String, String> kv = Flat.split(p.flatten());
+        return !kv.isEmpty() && write(kv) == kv.size();
+    }
+
     public int getIso() {
         try { return Math.max(0, cam.createParametersModifier(current()).getISOSensitivity()); } catch (RuntimeException e) { return 0; }
     }

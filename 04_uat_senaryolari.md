@@ -295,3 +295,15 @@ sekans bitince resim önizleme süresi eski hâline döner ve kameranın deklan�
 | U-13.4 ⚠ | A0, A5 | Gerçek gün batımı, aralık 10 sn, 60–90 dk | Kareler arasında parlaklık sıçraması ≤ 1/3 EV; enstantane aralığın yarısını geçmez; ISO yalnız enstantane sınırdayken artar; maks. ISO'yu geçmez | Kart (kareleri sıralı izleyin) |
 | U-13.5 | A0, A5 | U-13.4'ten sonra uygulamadan çıkın (Geri yükle) | ISO başlangıç değerine döner. Enstantane **dönmez** (gövdenin `adjustShutterSpeed` ile kaydırıldı); not edin | Kamera menüsü |
 | U-13.6 | A0, A5 | ISO AUTO ile Holy Grail | Çökme yok; ilerlemede "ISO AUTO", yalnız enstantane kayar | Ekran |
+
+## 14. Interval: başlangıç saati, uzun pozlama NR, LOG.CSV (0.3.0)
+
+| ID | Ortam | Adımlar | Beklenen | Nereden |
+|---|---|---|---|---|
+| U-14.1 | J | `./build.sh test` | `LenrGuardTest`, `StartTimeTest`, `WallClockTest`, `ShotLogCsvTest` ve `testIntervalStarts*`, `testLenr*`, `testCsv*` geçer | Terminal |
+| U-14.2 ⚠ | A0, A5 | Cihaz bilgisi yok; Interval → Başlangıç saati: ● | Değer kamera saatinden ≥5 dk sonraki 5'in katı (ör. saat 14:02 → 14:10). **Kamera saati doğru mu?** (`TimeUtil` okuması; yanlışsa logcat'te "camera clock unavailable") | Ekran, kamera saati |
+| U-14.3 ⚠ | A0, A5 | Başlangıç saati = şimdi + 5 dk, 5 kare, Başlat | İlerlemede "başlangıç hh:mm"; ilk kare o dakikada (EXIF saati) | Kart, EXIF |
+| U-14.4 ⚠ | A0, A5 | Kamera menüsünde Uzun pozlama NR **Açık**. M, 2", aralık 3 sn, 5 kare, "Uzun pozlama NR = Koşuda kapat" | "NR bu koşu için kapatıldı"; 5 kare kaçmadan; bitince kamera menüsünde NR yine **Açık** | Kart, kamera menüsü |
+| U-14.5 ⚠ | A0, A5 | U-14.4, ama "Dokunma" | "aralık 5 sn yapıldı"; kareler 5 sn arayla, her biri NR ile | Kart, EXIF |
+| U-14.6 ⚠ | A0, A5 | Çekim günlüğü Açık, aralık 2 sn, 30 kare | **Kritik:** 30 karenin hepsi kartta (açık dosya sorunu olmamalı). Kartta `DARKROOM/LOG.CSV`: sütun başlığı, `# run_id=` satırları, her kare için FIRE + SLOT_DONE | Kart (PC'de açın) |
+| U-14.7 | A0, A5 | U-14.6'daki CSV'yi pmca-timelapse `tools/analyze_log.py` ile okuyun | Araç dosyayı hatasız okur | Laptop |

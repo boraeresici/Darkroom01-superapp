@@ -214,6 +214,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     private void shutdownCamera() {
         if (cam == null) return;
         if (seq.isRunning()) seq.stop();
+        card.close(); // after the sequence's cleanup queued its last rows
         stopDisplay();
         try {
             int n = guard.end(writer(), keepOnExit());
@@ -377,6 +378,14 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     }
 
     public boolean hdmiConnected() { return display != null && display.hdmiConnected(); }
+
+    private final pmca.superapp.platform.CardWriter card = new pmca.superapp.platform.CardWriter();
+
+    public pmca.superapp.core.WallTime wallNow() { return Platform.wallClock().now(); }
+
+    public long uptimeMs() { return clock.now(); }
+
+    public void appendCard(String relPath, String firstLineIfNew, String text) { card.append(relPath, firstLineIfNew, text); }
 
     public boolean keepOnExit() { return prefs.getBoolean("keep", false); }
 

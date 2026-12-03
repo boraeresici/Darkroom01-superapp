@@ -28,6 +28,14 @@ public final class Assert {
             throw new AssertionError("expected <" + exp + "> got <" + got + ">");
     }
 
+    public static void assertNull(Object o) {
+        if (o != null) throw new AssertionError("expected null got <" + o + ">");
+    }
+
+    public static void assertSame(Object exp, Object got) {
+        if (exp != got) throw new AssertionError("expected same <" + exp + "> got <" + got + ">");
+    }
+
     public static void assertArrayEquals(int[] exp, int[] got) {
         if (!Arrays.equals(exp, got))
             throw new AssertionError("expected " + Arrays.toString(exp) + " got " + Arrays.toString(got));

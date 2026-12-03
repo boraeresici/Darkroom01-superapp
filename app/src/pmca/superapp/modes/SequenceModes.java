@@ -4,6 +4,8 @@ import pmca.superapp.camera.CameraBackend;
 import pmca.superapp.camera.CameraMath;
 import pmca.superapp.camera.Caps;
 import pmca.superapp.core.ExposureRamp;
+import pmca.superapp.core.LenrGuard;
+import pmca.superapp.core.StartTime;
 import pmca.superapp.core.Sequencer;
 import pmca.superapp.ui.Menu;
 import pmca.superapp.ui.Strings;
@@ -38,6 +40,12 @@ final class SequenceModes {
     static boolean ivHolyGrail;
     static int ivHgMaxIso = ExposureRamp.DEFAULT_MAX_ISO_INDEX;
     private static final int HG_ISO_MIN_INDEX = 9, HG_ISO_MAX_INDEX = 27; // 400 .. 25600
+    /** Start at a wall-clock time: minutes of the day, -1 = off (then ivDelay applies). */
+    static int ivAtMin = -1;
+    /** Long-exposure NR: turn it off for the run when it would eat every other slot (LenrGuard). */
+    static boolean ivLenrOff = true;
+    /** DARKROOM/LOG.CSV (pmca-timelapse format). ⚠ Card writes during a run: verify on the body. */
+    static boolean ivCsv;
     // focus stack
     static int fsCount = 3, fsStep = 1, fsSettle = 2;
     static boolean fsFar = true, fsSetMf = true;
@@ -77,7 +85,28 @@ final class SequenceModes {
         Menu.Page p = new Menu.Page(Strings.INTERVAL);
         p.add(pick("Aralık", INTERVAL_S, "s", new Idx() { public int get() { return ivInterval; } public void set(int i) { ivInterval = i; } }));
         p.add(pick("Kare sayısı", COUNT, "", new Idx() { public int get() { return ivCount; } public void set(int i) { ivCount = i; } }));
-        p.add(pick("Başlangıç gecikmesi", DELAY_S, "s", new Idx() { public int get() { return ivDelay; } public void set(int i) { ivDelay = i; } }));
+        p.add(new Menu.Item("Başlangıç saati") {
+            public String value() { return ivAtMin < 0 ? Strings.OFF : StartTime.format(ivAtMin / 60, ivAtMin % 60); }
+            public boolean adjust(int dir) {
+                if (ivAtMin < 0) return activate();
+                ivAtMin = ((ivAtMin + 5 * dir) % 1440 + 1440) % 1440;
+                return true;
+            }
+            public boolean activate() {
+                if (ivAtMin >= 0) { ivAtMin = -1; return true; }
+                long nowMin = localMsOfDay(h) / 60000;
+                ivAtMin = (int) (((nowMin / 5) + 2) * 5 % 1440); // the next 5-minute mark, at least 5 min away
+                return true;
+            }
+            public String hint() { return "● aç/kapat, ◀▶ 5 dk. Kamera saatine göre; geçtiyse yarın"; }
+        });
+        p.add(new Menu.Item("Başlangıç gecikmesi") {
+            final Menu.Item inner = pick("Başlangıç gecikmesi", DELAY_S, "s", new Idx() { public int get() { return ivDelay; } public void set(int i) { ivDelay = i; } });
+            public String value() { return inner.value(); }
+            public boolean enabled() { return ivAtMin < 0; }
+            public boolean adjust(int dir) { return inner.adjust(dir); }
+            public boolean activate() { return inner.activate(); }
+        });
         if (c.builtinInterval) {
             p.add(new Menu.ToggleItem("Yöntem", "Dahili", "Yazılım", new Menu.Toggle() {
                 public boolean get() { return ivBuiltin; }
@@ -103,10 +132,24 @@ final class SequenceModes {
             }
             public boolean activate() { return false; }
         });
+        p.add(new Menu.ToggleItem("Uzun pozlama NR", "Koşuda kapat", "Dokunma", new Menu.Toggle() {
+            public boolean get() { return ivLenrOff; }
+            public void set(boolean v) { ivLenrOff = v; }
+        }) {
+            @Override public String hint() { return "NR her ≥1 sn karenin ardından karanlık kare çeker; aralık yetmezse kare kaçar"; }
+        });
+        p.add(new Menu.ToggleItem("Çekim günlüğü (CSV)", Strings.ON, Strings.OFF, new Menu.Toggle() {
+            public boolean get() { return ivCsv; }
+            public void set(boolean v) { ivCsv = v; }
+        }) {
+            @Override public String hint() { return "Kartta " + IntervalLog.FILE + ", karelerin arasında yazılır (⚠ cihazda doğrulanacak)"; }
+        });
         p.add(new Menu.Item("Toplam süre") {
             public String value() {
                 int n = COUNT[ivCount];
-                return n == 0 ? "sınırsız" : CameraMath.formatDuration(1000L * (DELAY_S[ivDelay] + (long) INTERVAL_S[ivInterval] * (n - 1)));
+                String d = n == 0 ? "sınırsız" : CameraMath.formatDuration(1000L * (long) INTERVAL_S[ivInterval] * (n - 1));
+                return ivAtMin >= 0 ? StartTime.format(ivAtMin / 60, ivAtMin % 60) + " + " + d
+                        : (n == 0 ? d : CameraMath.formatDuration(1000L * (DELAY_S[ivDelay] + (long) INTERVAL_S[ivInterval] * (n - 1))));
             }
             public boolean enabled() { return false; }
         });
@@ -126,28 +169,78 @@ final class SequenceModes {
             ShotGuard.run(h, "Interval (dahili)", builtinInterval(cam, ms, delay, n), n == 0 ? Long.MAX_VALUE / 4 : delay + (long) ms * n + 120000, dimScreen);
             return;
         }
-        final HolyGrail hg = ivHolyGrail ? new HolyGrail(cam, iv / 1000.0, ivHgMaxIso) : null;
-        final int per = hg == null ? 2 : 3; // wait, [ramp], shoot
-        ShotGuard.run(h, hg == null ? "Interval" : "Interval + Holy Grail", new Sequencer.Program() {
-            long t0 = -1;
+        final boolean holy = ivHolyGrail;
+        final int atMin = ivAtMin;
+        final int per = holy ? 3 : 2; // wait, [ramp], shoot
+        // The wait step may last until the start time (up to a day) or a LENR-raised interval.
+        long timeout = Math.max(3 * iv, atMin >= 0 ? StartTime.DAY_MS : delay) + 60000;
+        ShotGuard.run(h, holy ? "Interval + Holy Grail" : "Interval", new Sequencer.Program() {
+            long t0 = -1, ivRun = iv;
+            HolyGrail hg;
+            IntervalLog log;
+            Boolean lenrBefore;
+            boolean lenrTurnedOff;
+
+            /** At the real start (after any question): LENR, Holy Grail, CSV header. */
+            void prepare(Host h0) {
+                lenrBefore = cam.longExposureNr();
+                int[] ss = cam.getShutterSpeed();
+                long shutterMs = ss == null || ss[0] == CameraMath.BULB_NUM ? -1 : LenrGuard.shutterMs(ss[0], ss[1]);
+                long longest = holy ? Math.max(shutterMs, iv / 2) : shutterMs; // the ramp may grow to half the interval
+                LenrGuard.Action a = LenrGuard.decide(lenrBefore, longest, lenrBefore != null, ivLenrOff, false);
+                if (a == LenrGuard.Action.TURN_OFF && cam.setLongExposureNr(false)) {
+                    lenrTurnedOff = true;
+                    h0.toast("Uzun pozlama NR bu koşu için kapatıldı");
+                } else if (a != LenrGuard.Action.NONE) {
+                    ivRun = LenrGuard.effectiveIntervalMs(iv, lenrBefore, longest, 1, 0);
+                    if (ivRun > iv) h0.toast("Uzun pozlama NR açık: aralık " + CameraMath.formatDuration(ivRun) + " yapıldı");
+                }
+                boolean lenrOn = Boolean.TRUE.equals(lenrBefore) && !lenrTurnedOff;
+                if (holy) { hg = new HolyGrail(cam, ivRun / 1000.0, ivHgMaxIso, lenrOn); hg.start(); }
+                if (ivCsv) log = new IntervalLog(h0, settingsJson(ivRun, n, delay, atMin, holy), LenrGuard.headerValue(lenrOn));
+            }
+
             public Sequencer.Step next(int i) {
+                if (i == 0) prepare(h);
                 int k = i / per, j = i % per;
                 if (n > 0 && k >= n) return null;
-                if (i == 0 && hg != null) hg.start();
-                if (j == 1 && hg != null) return hg.step("ölçüm " + (k + 1));
+                if (j == 1 && holy) return hg.step("ölçüm " + (k + 1));
                 if (j == 0) {
-                    return new Sequencer.SimpleStep("bekle") {
+                    return new Sequencer.SimpleStep(k == 0 && atMin >= 0 ? "başlangıç " + StartTime.format(atMin / 60, atMin % 60) : "bekle") {
                         public void run(final Sequencer.Ctx ctx) {
-                            if (t0 < 0) t0 = ctx.now() + delay;     // absolute schedule: no drift
-                            Sequencer.until("bekle", t0 + k * iv).run(ctx);
+                            if (t0 < 0) {   // absolute schedule from here on: no drift
+                                long wait = atMin >= 0 ? StartTime.msUntilNext(localMsOfDay(h), atMin / 60, atMin % 60) : delay;
+                                t0 = ctx.now() + wait;
+                            }
+                            if (log != null) log.flush(); // between shots only
+                            Sequencer.until("bekle", t0 + k * ivRun).run(ctx);
                         }
                     };
                 }
-                return Steps.shoot(cam, "kare " + (k + 1) + (hg == null ? "" : "  " + hg.status()));
+                Sequencer.Step shot = Steps.shoot(cam, "kare " + (k + 1) + (holy ? "  " + hg.status() : ""));
+                return log == null ? shot : log.wrap(shot, k, (t0 < 0 ? 0 : t0) + k * ivRun, hg);
             }
             public int total() { return n == 0 ? -1 : per * n; }
-            public void cleanup() { if (hg != null) hg.stop(); }
-        }, Math.max(iv, delay) + 60000, dimScreen);
+            public void cleanup() {
+                if (hg != null) hg.stop();
+                if (lenrTurnedOff) cam.setLongExposureNr(true);
+                if (log != null) log.flush();
+            }
+        }, timeout, dimScreen);
+    }
+
+    /** Local wall-clock ms since midnight (camera RTC on a body). */
+    static long localMsOfDay(Host h) {
+        long local = h.wallNow().localMs();
+        return ((local % StartTime.DAY_MS) + StartTime.DAY_MS) % StartTime.DAY_MS;
+    }
+
+    /** The run settings for the LOG.CSV header, hand-built JSON like pmca-timelapse's settingsJson. */
+    static String settingsJson(long ivMs, int n, long delayMs, int atMin, boolean holy) {
+        return "{\"interval\":" + (ivMs / 1000.0) + ",\"shotCount\":" + (n == 0 ? "\"infinite\"" : String.valueOf(n))
+                + ",\"delay\":" + (delayMs / 1000) + ",\"at\":" + (atMin < 0 ? "null" : "\"" + StartTime.format(atMin / 60, atMin % 60) + "\"")
+                + ",\"holyGrail\":" + holy + ",\"maxISO\":" + ExposureRamp.ISO_VALUES[ivHgMaxIso]
+                + ",\"disableLenr\":" + ivLenrOff + "}";
     }
 
     private static Sequencer.Program builtinInterval(final CameraBackend cam, final int ms, final long delay, final int n) {
