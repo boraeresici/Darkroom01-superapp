@@ -39,6 +39,8 @@ kameraya kurulum ve cihazda doğrulanacaklar: [app/README.md](app/README.md).
 | [02_tarifler_ve_renk.md](02_tarifler_ve_renk.md) | Tarifler, renk katmanları, LUT analizi |
 | [03_kullanici_sikayetleri.md](03_kullanici_sikayetleri.md) | Kullanıcı şikayetleri ve karşılıkları, backlog |
 | [04_uat_senaryolari.md](04_uat_senaryolari.md) | Kabul testi senaryoları (laptop, a6000, a6500, HDMI) |
+| [05_referans_repolar.md](05_referans_repolar.md) | GitHub referans repo analizi: varsayım düzeltmeleri, öncelikli iş listesi (P0–P3), lisanslar |
+| [06_kod_alim_plani.md](06_kod_alim_plani.md) | Referans kodlardan modül modül alım planı, yeni P0 (a6000 focus drive), Weebill 3S gimbal |
 | [DEVAM_PROMPT.md](DEVAM_PROMPT.md) | Sonraki oturumlar için hazır komutlar (A: cihaz, C/C2: tarifler, D: şikayetler) |
 | [rea-datas/](rea-datas/) | Firmware analizinden çıkan API haritaları, stub, ScalarCompat, pmca-info |
 | [app/NOTICE.md](app/NOTICE.md) | Üçüncü taraf atıfları (MIT) |
