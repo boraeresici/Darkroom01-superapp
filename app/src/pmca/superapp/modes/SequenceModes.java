@@ -1,5 +1,6 @@
 package pmca.superapp.modes;
 
+import pmca.superapp.core.Lang;
 import pmca.superapp.camera.CameraBackend;
 import pmca.superapp.camera.CameraMath;
 import pmca.superapp.camera.Caps;
@@ -58,21 +59,21 @@ final class SequenceModes {
     static boolean dimScreen;
 
     static void addTo(Menu.Page root, final Host h, final Caps c) {
-        root.add(new Menu.ActionItem(Strings.INTERVAL, c.builtinInterval ? "Yazılım ya da dahili (a6500)" : "Yazılım zamanlayıcı", new Runnable() {
+        root.add(new Menu.ActionItem(Strings.INTERVAL, c.builtinInterval ? Lang.t("Software or built-in (a6500)", "Yazılım ya da dahili (a6500)") : Lang.t("Software timer", "Yazılım zamanlayıcı"), new Runnable() {
             public void run() { h.push(interval(h, c)); }
         }));
         if (c.focusShift) {
-            root.add(new Menu.ActionItem(Strings.FOCUS, "Odak kaydırarak seri çekim", new Runnable() {
+            root.add(new Menu.ActionItem(Strings.FOCUS, Lang.t("Frames while stepping focus", "Odak kaydırarak seri çekim"), new Runnable() {
                 public void run() { h.push(focusStack(h, c)); }
             }));
         } else {
-            root.add(new Menu.InfoItem(Strings.FOCUS, "gövde desteklemiyor"));
+            root.add(new Menu.InfoItem(Strings.FOCUS, Lang.t("not supported by the body", "gövde desteklemiyor")));
         }
-        root.add(new Menu.ActionItem(Strings.BRACKET, "3–9 kare, telafi ya da enstantane", new Runnable() {
+        root.add(new Menu.ActionItem(Strings.BRACKET, Lang.t("3–9 frames, compensation or shutter", "3–9 kare, telafi ya da enstantane"), new Runnable() {
             public void run() { h.push(bracket(h, c)); }
         }));
         if (c.bulb) {
-            root.add(new Menu.ActionItem(Strings.BULB, "M + BULB, zamanlı uzun pozlama", new Runnable() {
+            root.add(new Menu.ActionItem(Strings.BULB, Lang.t("M + BULB, timed long exposures", "M + BULB, zamanlı uzun pozlama"), new Runnable() {
                 public void run() { h.push(bulb(h)); }
             }));
         }
@@ -83,9 +84,9 @@ final class SequenceModes {
     static Menu.Page interval(final Host h, final Caps c) {
         if (!c.builtinInterval) ivBuiltin = false;
         Menu.Page p = new Menu.Page(Strings.INTERVAL);
-        p.add(pick("Aralık", INTERVAL_S, "s", new Idx() { public int get() { return ivInterval; } public void set(int i) { ivInterval = i; } }));
-        p.add(pick("Kare sayısı", COUNT, "", new Idx() { public int get() { return ivCount; } public void set(int i) { ivCount = i; } }));
-        p.add(new Menu.Item("Başlangıç saati") {
+        p.add(pick(Lang.t("Interval", "Aralık"), INTERVAL_S, "s", new Idx() { public int get() { return ivInterval; } public void set(int i) { ivInterval = i; } }));
+        p.add(pick(Lang.t("Frames", "Kare sayısı"), COUNT, "", new Idx() { public int get() { return ivCount; } public void set(int i) { ivCount = i; } }));
+        p.add(new Menu.Item(Lang.t("Start time", "Başlangıç saati")) {
             public String value() { return ivAtMin < 0 ? Strings.OFF : StartTime.format(ivAtMin / 60, ivAtMin % 60); }
             public boolean adjust(int dir) {
                 if (ivAtMin < 0) return activate();
@@ -98,30 +99,30 @@ final class SequenceModes {
                 ivAtMin = (int) (((nowMin / 5) + 2) * 5 % 1440); // the next 5-minute mark, at least 5 min away
                 return true;
             }
-            public String hint() { return "● aç/kapat, ◀▶ 5 dk. Kamera saatine göre; geçtiyse yarın"; }
+            public String hint() { return Lang.t("● on/off, ◀▶ 5 min. Camera clock; tomorrow if passed", "● aç/kapat, ◀▶ 5 dk. Kamera saatine göre; geçtiyse yarın"); }
         });
-        p.add(new Menu.Item("Başlangıç gecikmesi") {
-            final Menu.Item inner = pick("Başlangıç gecikmesi", DELAY_S, "s", new Idx() { public int get() { return ivDelay; } public void set(int i) { ivDelay = i; } });
+        p.add(new Menu.Item(Lang.t("Start delay", "Başlangıç gecikmesi")) {
+            final Menu.Item inner = pick(Lang.t("Start delay", "Başlangıç gecikmesi"), DELAY_S, "s", new Idx() { public int get() { return ivDelay; } public void set(int i) { ivDelay = i; } });
             public String value() { return inner.value(); }
             public boolean enabled() { return ivAtMin < 0; }
             public boolean adjust(int dir) { return inner.adjust(dir); }
             public boolean activate() { return inner.activate(); }
         });
         if (c.builtinInterval) {
-            p.add(new Menu.ToggleItem("Yöntem", "Dahili", "Yazılım", new Menu.Toggle() {
+            p.add(new Menu.ToggleItem(Lang.t("Method", "Yöntem"), Lang.t("Built-in", "Dahili"), Lang.t("Software", "Yazılım"), new Menu.Toggle() {
                 public boolean get() { return ivBuiltin; }
                 public void set(boolean v) { ivBuiltin = v; }
             }) {
-                @Override public String hint() { return "Dahili: gövdenin interval kaydı (⚠ cihazda doğrulanacak)"; }
+                @Override public String hint() { return Lang.t("Built-in: the body's interval recording (⚠ to verify on the body)", "Dahili: gövdenin interval kaydı (⚠ cihazda doğrulanacak)"); }
             });
         }
         p.add(new Menu.ToggleItem("Holy Grail", Strings.ON, Strings.OFF, new Menu.Toggle() {
             public boolean get() { return ivHolyGrail; }
             public void set(boolean v) { ivHolyGrail = v; }
         }) {
-            @Override public String hint() { return "Gün batımı/doğumu: ölçüme göre enstantane, sonra ISO (M modu, sabit ISO; yalnız Yazılım)"; }
+            @Override public String hint() { return Lang.t("Sunset/sunrise: shutter from the meter, then ISO (M mode, fixed ISO; Software only)", "Gün batımı/doğumu: ölçüme göre enstantane, sonra ISO (M modu, sabit ISO; yalnız Yazılım)"); }
         });
-        p.add(new Menu.Item("Holy Grail maks. ISO") {
+        p.add(new Menu.Item(Lang.t("Holy Grail max. ISO", "Holy Grail maks. ISO")) {
             public String value() { return String.valueOf(ExposureRamp.ISO_VALUES[ivHgMaxIso]); }
             public boolean enabled() { return ivHolyGrail; }
             public boolean adjust(int dir) {
@@ -132,22 +133,22 @@ final class SequenceModes {
             }
             public boolean activate() { return false; }
         });
-        p.add(new Menu.ToggleItem("Uzun pozlama NR", "Koşuda kapat", "Dokunma", new Menu.Toggle() {
+        p.add(new Menu.ToggleItem(Lang.t("Long exposure NR", "Uzun pozlama NR"), Lang.t("Off for the run", "Koşuda kapat"), Lang.t("Leave as is", "Dokunma"), new Menu.Toggle() {
             public boolean get() { return ivLenrOff; }
             public void set(boolean v) { ivLenrOff = v; }
         }) {
-            @Override public String hint() { return "NR her ≥1 sn karenin ardından karanlık kare çeker; aralık yetmezse kare kaçar"; }
+            @Override public String hint() { return Lang.t("NR takes a dark frame after every ≥1 s frame; frames are lost if the interval is too short", "NR her ≥1 sn karenin ardından karanlık kare çeker; aralık yetmezse kare kaçar"); }
         });
-        p.add(new Menu.ToggleItem("Çekim günlüğü (CSV)", Strings.ON, Strings.OFF, new Menu.Toggle() {
+        p.add(new Menu.ToggleItem(Lang.t("Shot log (CSV)", "Çekim günlüğü (CSV)"), Strings.ON, Strings.OFF, new Menu.Toggle() {
             public boolean get() { return ivCsv; }
             public void set(boolean v) { ivCsv = v; }
         }) {
-            @Override public String hint() { return "Kartta " + IntervalLog.FILE + ", karelerin arasında yazılır (⚠ cihazda doğrulanacak)"; }
+            @Override public String hint() { return Lang.t("On the card: ", "Kartta ") + IntervalLog.FILE + Lang.t(", written between frames (⚠ to verify on the body)", ", karelerin arasında yazılır (⚠ cihazda doğrulanacak)"); }
         });
-        p.add(new Menu.Item("Toplam süre") {
+        p.add(new Menu.Item(Lang.t("Total time", "Toplam süre")) {
             public String value() {
                 int n = COUNT[ivCount];
-                String d = n == 0 ? "sınırsız" : CameraMath.formatDuration(1000L * (long) INTERVAL_S[ivInterval] * (n - 1));
+                String d = n == 0 ? Lang.t("unlimited", "sınırsız") : CameraMath.formatDuration(1000L * (long) INTERVAL_S[ivInterval] * (n - 1));
                 return ivAtMin >= 0 ? StartTime.format(ivAtMin / 60, ivAtMin % 60) + " + " + d
                         : (n == 0 ? d : CameraMath.formatDuration(1000L * (DELAY_S[ivDelay] + (long) INTERVAL_S[ivInterval] * (n - 1))));
             }
@@ -166,7 +167,7 @@ final class SequenceModes {
         final int n = COUNT[ivCount];
         if (ivBuiltin && c.builtinInterval) {
             final int ms = nearest(c.builtinIntervalMs, (int) iv);
-            ShotGuard.run(h, "Interval (dahili)", builtinInterval(cam, ms, delay, n), n == 0 ? Long.MAX_VALUE / 4 : delay + (long) ms * n + 120000, dimScreen);
+            ShotGuard.run(h, Lang.t("Interval (built-in)", "Interval (dahili)"), builtinInterval(cam, ms, delay, n), n == 0 ? Long.MAX_VALUE / 4 : delay + (long) ms * n + 120000, dimScreen);
             return;
         }
         final boolean holy = ivHolyGrail;
@@ -190,10 +191,10 @@ final class SequenceModes {
                 LenrGuard.Action a = LenrGuard.decide(lenrBefore, longest, lenrBefore != null, ivLenrOff, false);
                 if (a == LenrGuard.Action.TURN_OFF && cam.setLongExposureNr(false)) {
                     lenrTurnedOff = true;
-                    h0.toast("Uzun pozlama NR bu koşu için kapatıldı");
+                    h0.toast(Lang.t("Long exposure NR turned off for this run", "Uzun pozlama NR bu koşu için kapatıldı"));
                 } else if (a != LenrGuard.Action.NONE) {
                     ivRun = LenrGuard.effectiveIntervalMs(iv, lenrBefore, longest, 1, 0);
-                    if (ivRun > iv) h0.toast("Uzun pozlama NR açık: aralık " + CameraMath.formatDuration(ivRun) + " yapıldı");
+                    if (ivRun > iv) h0.toast(Lang.t("Long exposure NR is on: interval set to ", "Uzun pozlama NR açık: aralık ") + CameraMath.formatDuration(ivRun) + Lang.t("", " yapıldı"));
                 }
                 boolean lenrOn = Boolean.TRUE.equals(lenrBefore) && !lenrTurnedOff;
                 if (holy) { hg = new HolyGrail(cam, ivRun / 1000.0, ivHgMaxIso, lenrOn); hg.start(); }
@@ -204,20 +205,20 @@ final class SequenceModes {
                 if (i == 0) prepare(h);
                 int k = i / per, j = i % per;
                 if (n > 0 && k >= n) return null;
-                if (j == 1 && holy) return hg.step("ölçüm " + (k + 1));
+                if (j == 1 && holy) return hg.step(Lang.t("meter ", "ölçüm ") + (k + 1));
                 if (j == 0) {
-                    return new Sequencer.SimpleStep(k == 0 && atMin >= 0 ? "başlangıç " + StartTime.format(atMin / 60, atMin % 60) : "bekle") {
+                    return new Sequencer.SimpleStep(k == 0 && atMin >= 0 ? Lang.t("start ", "başlangıç ") + StartTime.format(atMin / 60, atMin % 60) : Lang.t("wait", "bekle")) {
                         public void run(final Sequencer.Ctx ctx) {
                             if (t0 < 0) {   // absolute schedule from here on: no drift
                                 long wait = atMin >= 0 ? StartTime.msUntilNext(localMsOfDay(h), atMin / 60, atMin % 60) : delay;
                                 t0 = ctx.now() + wait;
                             }
                             if (log != null) log.flush(); // between shots only
-                            Sequencer.until("bekle", t0 + k * ivRun).run(ctx);
+                            Sequencer.until(Lang.t("wait", "bekle"), t0 + k * ivRun).run(ctx);
                         }
                     };
                 }
-                Sequencer.Step shot = Steps.shoot(cam, "kare " + (k + 1) + (holy ? "  " + hg.status() : ""));
+                Sequencer.Step shot = Steps.shoot(cam, Lang.t("frame ", "kare ") + (k + 1) + (holy ? "  " + hg.status() : ""));
                 return log == null ? shot : log.wrap(shot, k, (t0 < 0 ? 0 : t0) + k * ivRun, hg);
             }
             public int total() { return n == 0 ? -1 : per * n; }
@@ -247,18 +248,18 @@ final class SequenceModes {
         return new Sequencer.Program() {
             public Sequencer.Step next(int i) {
                 switch (i) {
-                    case 0: return Sequencer.delay("gecikme", delay);
-                    case 1: return new Sequencer.SimpleStep("dahili başlat") {
+                    case 0: return Sequencer.delay(Lang.t("delay", "gecikme"), delay);
+                    case 1: return new Sequencer.SimpleStep(Lang.t("start built-in", "dahili başlat")) {
                         public void run(final Sequencer.Ctx ctx) {
                             cam.startBuiltinInterval(ms, new CameraBackend.IntervalListener() {
-                                public void onStarted(boolean ok) { if (ok) ctx.done(); else ctx.fail("başlamadı"); }
+                                public void onStarted(boolean ok) { if (ok) ctx.done(); else ctx.fail(Lang.t("did not start", "başlamadı")); }
                                 public void onStopped() {}
                             });
                         }
                     };
                     case 2: return n == 0
-                            ? new Sequencer.SimpleStep("çekiyor (sınırsız)") { public void run(Sequencer.Ctx ctx) {} }
-                            : Sequencer.delay("çekiyor", (long) ms * n);
+                            ? new Sequencer.SimpleStep(Lang.t("shooting (unlimited)", "çekiyor (sınırsız)")) { public void run(Sequencer.Ctx ctx) {} }
+                            : Sequencer.delay(Lang.t("shooting", "çekiyor"), (long) ms * n);
                     default: return null;
                 }
             }
@@ -273,20 +274,20 @@ final class SequenceModes {
         final int maxStep = Math.max(1, Math.max(Math.abs(c.focusShiftStep.min), Math.abs(c.focusShiftStep.max)));
         fsStep = Math.min(fsStep, maxStep);
         Menu.Page p = new Menu.Page(Strings.FOCUS);
-        p.add(pick("Kare sayısı", STACK_N, "", new Idx() { public int get() { return fsCount; } public void set(int i) { fsCount = i; } }));
-        p.add(new Menu.IntItem("Adım büyüklüğü", 1, maxStep, 1, null,
+        p.add(pick(Lang.t("Frames", "Kare sayısı"), STACK_N, "", new Idx() { public int get() { return fsCount; } public void set(int i) { fsCount = i; } }));
+        p.add(new Menu.IntItem(Lang.t("Step size", "Adım büyüklüğü"), 1, maxStep, 1, null,
                 new Menu.IntGetter() { public int get() { return fsStep; } },
                 new Menu.IntSetter() { public void set(int v) { fsStep = v; } }) {
-            @Override public String hint() { return "Küçük = ince adım (makro), büyük = manzara"; }
+            @Override public String hint() { return Lang.t("Small = fine steps (macro), large = landscape", "Küçük = ince adım (makro), büyük = manzara"); }
         });
-        p.add(new Menu.ToggleItem("Yön", "Yakından uzağa", "Uzaktan yakına", new Menu.Toggle() {
+        p.add(new Menu.ToggleItem(Lang.t("Direction", "Yön"), Lang.t("Near to far", "Yakından uzağa"), Lang.t("Far to near", "Uzaktan yakına"), new Menu.Toggle() {
             public boolean get() { return fsFar; }
             public void set(boolean v) { fsFar = v; }
         }) {
-            @Override public String hint() { return "Önce odağı başlangıç noktasına elle getirin"; }
+            @Override public String hint() { return Lang.t("First set focus to the starting point by hand", "Önce odağı başlangıç noktasına elle getirin"); }
         });
-        p.add(pick("Oturma süresi", SETTLE_MS, "ms", new Idx() { public int get() { return fsSettle; } public void set(int i) { fsSettle = i; } }));
-        p.add(new Menu.ToggleItem("Başlarken MF'ye al", Strings.ON, Strings.OFF, new Menu.Toggle() {
+        p.add(pick(Lang.t("Settle time", "Oturma süresi"), SETTLE_MS, "ms", new Idx() { public int get() { return fsSettle; } public void set(int i) { fsSettle = i; } }));
+        p.add(new Menu.ToggleItem(Lang.t("Switch to MF at start", "Başlarken MF'ye al"), Strings.ON, Strings.OFF, new Menu.Toggle() {
             public boolean get() { return fsSetMf; }
             public void set(boolean v) { fsSetMf = v; }
         }));
@@ -313,16 +314,16 @@ final class SequenceModes {
                 int k = i / 3;
                 if (k >= n || (endReached && i % 3 == 0)) return null;
                 switch (i % 3) {
-                    case 0: return Steps.shoot(cam, "kare " + (k + 1));
+                    case 0: return Steps.shoot(cam, Lang.t("frame ", "kare ") + (k + 1));
                     case 1:
                         if (k == n - 1) return null;
-                        return new Sequencer.SimpleStep("odak kaydır") {
+                        return new Sequencer.SimpleStep(Lang.t("shift focus", "odak kaydır")) {
                             public void run(Sequencer.Ctx ctx) {
                                 if (!cam.shiftFocus(step)) endReached = true; // lens end: stop after this
                                 ctx.done();
                             }
                         };
-                    default: return Sequencer.delay("otur", settle);
+                    default: return Sequencer.delay(Lang.t("settle", "otur"), settle);
                 }
             }
             public int total() { return 3 * n - 2; }
@@ -334,20 +335,20 @@ final class SequenceModes {
 
     static Menu.Page bracket(final Host h, final Caps c) {
         Menu.Page p = new Menu.Page(Strings.BRACKET);
-        p.add(pick("Kare sayısı", BRACKET_N, "", new Idx() { public int get() { return brCount; } public void set(int i) { brCount = i; } }));
-        p.add(new Menu.ChoiceItem("Adım", new Menu.Choices() {
+        p.add(pick(Lang.t("Frames", "Kare sayısı"), BRACKET_N, "", new Idx() { public int get() { return brCount; } public void set(int i) { brCount = i; } }));
+        p.add(new Menu.ChoiceItem(Lang.t("Step", "Adım"), new Menu.Choices() {
             public int size() { return BRACKET_THIRDS.length; }
             public String label(int i) { return evLabel(BRACKET_THIRDS[i]); }
             public int current() { return brStep; }
             public void choose(int i) { brStep = i; }
         }));
-        p.add(new Menu.ToggleItem("Yöntem", "Enstantane (M/S)", "Telafi (P/A/S)", new Menu.Toggle() {
+        p.add(new Menu.ToggleItem(Lang.t("Method", "Yöntem"), Lang.t("Shutter (M/S)", "Enstantane (M/S)"), Lang.t("Compensation (P/A/S)", "Telafi (P/A/S)"), new Menu.Toggle() {
             public boolean get() { return brShutter; }
             public void set(boolean v) { brShutter = v; }
         }) {
-            @Override public String hint() { return brShutter ? "Enstantaneyi 1/3 adımlarla kaydırır" : "Pozlama telafisini kaydırır; M'de etkisiz"; }
+            @Override public String hint() { return brShutter ? Lang.t("Shifts the shutter in 1/3 steps", "Enstantaneyi 1/3 adımlarla kaydırır") : Lang.t("Shifts exposure compensation; no effect in M", "Pozlama telafisini kaydırır; M'de etkisiz"); }
         });
-        p.add(new Menu.Item("Sıra") {
+        p.add(new Menu.Item(Lang.t("Order", "Sıra")) {
             public String value() {
                 StringBuilder sb = new StringBuilder();
                 for (int o : CameraMath.bracketOffsets(BRACKET_N[brCount])) {
@@ -370,13 +371,13 @@ final class SequenceModes {
         final int thirds = BRACKET_THIRDS[brStep];
         final boolean shutter = brShutter;
         if (shutter && CameraMath.isBulb(cam.getShutterSpeed())) {
-            h.toast("BULB'da enstantane bracket olmaz");
+            h.toast(Lang.t("No shutter bracket in BULB", "BULB'da enstantane bracket olmaz"));
             return;
         }
         // EV method works in exposure-compensation index units.
         final float idxPerThird = (1f / 3f) / (c.expCompStep > 0 ? c.expCompStep : 1f / 3f);
         final int baseEv = shutter ? 0 : cam.getExposureCompensation();
-        if (!shutter && !c.expComp.ok()) { h.toast("Pozlama telafisi desteklenmiyor"); return; }
+        if (!shutter && !c.expComp.ok()) { h.toast(Lang.t("Exposure compensation not supported", "Pozlama telafisi desteklenmiyor")); return; }
         ShotGuard.run(h, "Bracket", new Sequencer.Program() {
             int applied; // shutter method: thirds currently applied (+ = longer)
             public Sequencer.Step next(int i) {
@@ -384,14 +385,14 @@ final class SequenceModes {
                 if (k >= offs.length) return null;
                 final int target = offs[k] * thirds;
                 switch (i % 3) {
-                    case 0: return Sequencer.action("ayarla " + (target >= 0 ? "+" : "") + evLabel(target), new Runnable() {
+                    case 0: return Sequencer.action(Lang.t("set ", "ayarla ") + (target >= 0 ? "+" : "") + evLabel(target), new Runnable() {
                         public void run() {
                             if (shutter) { cam.adjustShutterSpeed(target - applied); applied = target; }
                             else cam.setExposureCompensation(baseEv + Math.round(target * idxPerThird));
                         }
                     });
-                    case 1: return Sequencer.delay("otur", 250);
-                    default: return Steps.shoot(cam, "kare " + (k + 1) + "/" + offs.length);
+                    case 1: return Sequencer.delay(Lang.t("settle", "otur"), 250);
+                    default: return Steps.shoot(cam, Lang.t("frame ", "kare ") + (k + 1) + "/" + offs.length);
                 }
             }
             public int total() { return 3 * offs.length; }
@@ -407,19 +408,19 @@ final class SequenceModes {
     static Menu.Page bulb(final Host h) {
         final CameraBackend cam = h.camera();
         Menu.Page p = new Menu.Page(Strings.BULB);
-        p.add(new Menu.Item("Enstantane") {
+        p.add(new Menu.Item(Lang.t("Shutter", "Enstantane")) {
             public String value() { return CameraMath.formatShutter(cam.getShutterSpeed()); }
             public boolean adjust(int dir) {
-                try { cam.adjustShutterSpeed(dir); } catch (RuntimeException e) { h.toast("Değiştirilemedi: " + e.getMessage()); }
+                try { cam.adjustShutterSpeed(dir); } catch (RuntimeException e) { h.toast(Lang.t("Could not change: ", "Değiştirilemedi: ") + e.getMessage()); }
                 return true;
             }
-            public String hint() { return "M modunda BULB'a kadar ▶ (kadranla da olur)"; }
+            public String hint() { return Lang.t("In M mode, ▶ until BULB (the dial works too)", "M modunda BULB'a kadar ▶ (kadranla da olur)"); }
         });
-        p.add(pick("Pozlama süresi", BULB_S, "s", new Idx() { public int get() { return buDur; } public void set(int i) { buDur = i; } }));
-        p.add(pick("Tekrar", BULB_REPEAT, "", new Idx() { public int get() { return buRepeat; } public void set(int i) { buRepeat = i; } }));
-        p.add(pick("Kareler arası", GAP_S, "s", new Idx() { public int get() { return buGap; } public void set(int i) { buGap = i; } }));
+        p.add(pick(Lang.t("Exposure time", "Pozlama süresi"), BULB_S, "s", new Idx() { public int get() { return buDur; } public void set(int i) { buDur = i; } }));
+        p.add(pick(Lang.t("Repeat", "Tekrar"), BULB_REPEAT, "", new Idx() { public int get() { return buRepeat; } public void set(int i) { buRepeat = i; } }));
+        p.add(pick(Lang.t("Between frames", "Kareler arası"), GAP_S, "s", new Idx() { public int get() { return buGap; } public void set(int i) { buGap = i; } }));
         p.add(dimItem());
-        p.add(new Menu.ActionItem(Strings.START, "⚠ Bulb tutma/bırakma cihazda doğrulanacak", new Runnable() {
+        p.add(new Menu.ActionItem(Strings.START, Lang.t("⚠ Bulb hold/release to verify on the body", "⚠ Bulb tutma/bırakma cihazda doğrulanacak"), new Runnable() {
             public void run() { startBulb(h); }
         }));
         return p;
@@ -428,7 +429,7 @@ final class SequenceModes {
     static void startBulb(final Host h) {
         final CameraBackend cam = h.camera();
         if (!CameraMath.isBulb(cam.getShutterSpeed())) {
-            h.toast("Önce enstantaneyi BULB yapın (M modu)");
+            h.toast(Lang.t("Set the shutter to BULB first (M mode)", "Önce enstantaneyi BULB yapın (M modu)"));
             return;
         }
         final long ms = BULB_S[buDur] * 1000L, gap = GAP_S[buGap] * 1000L;
@@ -437,9 +438,9 @@ final class SequenceModes {
             public Sequencer.Step next(int i) {
                 int k = i / 2;
                 if (reps > 0 && k >= reps) return null;
-                if (i % 2 == 0) return Steps.bulb(cam, ms, "pozlama " + (k + 1) + " · " + CameraMath.formatDuration(ms));
+                if (i % 2 == 0) return Steps.bulb(cam, ms, Lang.t("exposure ", "pozlama ") + (k + 1) + " · " + CameraMath.formatDuration(ms));
                 if (reps > 0 && k == reps - 1) return null;
-                return Sequencer.delay("ara", gap);
+                return Sequencer.delay(Lang.t("gap", "ara"), gap);
             }
             public int total() { return reps == 0 ? -1 : 2 * reps - 1; }
             public void cleanup() { try { cam.bulbStop(); } catch (RuntimeException ignored) {} }
@@ -456,7 +457,7 @@ final class SequenceModes {
             public boolean get() { return dimScreen; }
             public void set(boolean v) { dimScreen = v; }
         }) {
-            @Override public String hint() { return "Pil için: 5 sn sonra ekran kapanır, bir tuş 5 sn açar"; }
+            @Override public String hint() { return Lang.t("Saves battery: screen off after 5 s, a key wakes it for 5 s", "Pil için: 5 sn sonra ekran kapanır, bir tuş 5 sn açar"); }
         };
     }
 

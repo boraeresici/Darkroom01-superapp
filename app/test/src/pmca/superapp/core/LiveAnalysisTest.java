@@ -38,8 +38,9 @@ public class LiveAnalysisTest {
         assertEquals(179, LiveAnalysis.zebraLuma(70));
         assertEquals(242, LiveAnalysis.zebraLuma(95));
         assertEquals(250, LiveAnalysis.zebraLuma(100));
-        assertEquals("Kapalı", LiveAnalysis.zebraLabel(0));
-        assertEquals("%90", LiveAnalysis.zebraLabel(3));
+        Lang.set(Lang.EN); // English is the default
+        assertEquals("Off", LiveAnalysis.zebraLabel(0));
+        assertEquals("90 %", LiveAnalysis.zebraLabel(3));
     }
 
     @Test

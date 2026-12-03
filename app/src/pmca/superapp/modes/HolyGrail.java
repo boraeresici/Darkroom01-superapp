@@ -1,5 +1,6 @@
 package pmca.superapp.modes;
 
+import pmca.superapp.core.Lang;
 import pmca.superapp.camera.CameraBackend;
 import pmca.superapp.core.ExposureRamp;
 import pmca.superapp.core.RampController;
@@ -19,7 +20,7 @@ final class HolyGrail {
     private boolean meterOk;
     private final CameraBackend cam;
     private final RampController ctl;
-    private String status = "HG: ölçüm bekleniyor";
+    private String status = Lang.t("HG: waiting for the meter", "HG: ölçüm bekleniyor");
 
     HolyGrail(CameraBackend cam, double intervalSec, int maxIsoIndex, boolean lenr) {
         this.cam = cam;
@@ -49,7 +50,7 @@ final class HolyGrail {
                 ctl.onMeter(ExposureRamp.thirdsToEv(thirds));
             }
         });
-        if (!meterOk) status = "HG: gövde ölçüm göndermiyor";
+        if (!meterOk) status = Lang.t("HG: the body sends no meter reading", "HG: gövde ölçüm göndermiyor");
     }
 
     void stop() { if (started) cam.setMeterListener(null); started = false; }

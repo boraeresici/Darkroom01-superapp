@@ -1,5 +1,6 @@
 package pmca.superapp.modes;
 
+import pmca.superapp.core.Lang;
 import pmca.superapp.SuperActivity;
 import pmca.superapp.camera.Caps;
 import pmca.superapp.core.BodyQuirks;
@@ -21,48 +22,59 @@ public final class Modes {
     public static Menu.Page root(final SuperActivity a) {
         final Caps c = a.camera().caps();
         Menu.Page p = new Menu.Page(Strings.APP + " — " + Strings.MODES);
-        p.add(new Menu.ActionItem(Strings.RECIPE, "Creative Style, WB, kaydırma, efekt, DRO", new Runnable() {
+        p.add(new Menu.ActionItem(Strings.RECIPE, Lang.t("Creative Style, WB, shift, effect, DRO", "Creative Style, WB, kaydırma, efekt, DRO"), new Runnable() {
             public void run() { a.push(RecipeMode.page(a)); }
         }));
-        p.add(new Menu.ActionItem(Strings.PROFILES, "Sınırsız ön ayar", new Runnable() {
+        p.add(new Menu.ActionItem(Strings.PROFILES, Lang.t("Unlimited presets", "Sınırsız ön ayar"), new Runnable() {
             public void run() { a.push(ProfilesMode.page(a)); }
         }));
         SequenceModes.addTo(p, a, c);
-        p.add(new Menu.ActionItem(Strings.ASTRO, "500 / NPF kuralı, sonsuza odak, Bulb/Interval'a aktar", new Runnable() {
+        p.add(new Menu.ActionItem(Strings.ASTRO, Lang.t("500 / NPF rule, focus to infinity, send to Bulb/Interval", "500 / NPF kuralı, sonsuza odak, Bulb/Interval'a aktar"), new Runnable() {
             public void run() { a.push(AstroMode.page(a)); }
         }));
-        p.add(new Menu.ActionItem(Strings.CLEAN_HDMI, "Arayüzsüz görüntü (webcam / kayıt cihazı)", new Runnable() {
+        p.add(new Menu.ActionItem(Strings.CLEAN_HDMI, Lang.t("UI-free picture (webcam / recorder)", "Arayüzsüz görüntü (webcam / kayıt cihazı)"), new Runnable() {
             public void run() { a.push(cleanHdmi(a)); }
         }));
-        p.add(new Menu.ActionItem(Strings.DISPLAY, "Izgara, çerçeve, histogram, zebra, peaking, gece modu", new Runnable() {
+        p.add(new Menu.ActionItem(Strings.DISPLAY, Lang.t("Grid, frame, histogram, zebra, peaking, night mode, language", "Izgara, çerçeve, histogram, zebra, peaking, gece modu"), new Runnable() {
             public void run() { a.push(display(a)); }
         }));
         p.add(new Menu.ActionItem(Strings.DEBUG, null, new Runnable() {
             public void run() { a.push(info(a)); }
         }));
-        p.add(new Menu.ActionItem(Strings.BACK_TO_LIVE, "MENU ile geri gelinir", new Runnable() {
+        p.add(new Menu.ActionItem(Strings.ABOUT, null, new Runnable() {
+            public void run() { a.push(about(a)); }
+        }));
+        p.add(new Menu.ActionItem(Strings.BACK_TO_LIVE, Lang.t("MENU brings the menu back", "MENU ile geri gelinir"), new Runnable() {
             public void run() { a.showLive(); }
         }));
         p.add(new Menu.ActionItem(Strings.EXIT, null, new Runnable() {
             public void run() { a.exitApp(); }
         }) {
             @Override public String hint() {
-                return a.keepOnExit() ? "Ayarlar kamerada kalır" : "Açılıştaki ayarlar geri yüklenir";
+                return a.keepOnExit() ? Lang.t("Settings stay on the camera", "Ayarlar kamerada kalır") : Lang.t("Settings from launch are restored", "Açılıştaki ayarlar geri yüklenir");
             }
         });
         return p;
     }
 
-    static Menu.Page display(final SuperActivity a) {
+    public static Menu.Page display(final SuperActivity a) {
         final HudView hud = a.hud();
         Menu.Page p = new Menu.Page(Strings.DISPLAY);
-        p.add(new Menu.ToggleItem("Izgara (C1)", Strings.ON, Strings.OFF, new Menu.Toggle() {
+        p.add(new Menu.ChoiceItem(Strings.LANGUAGE + " / Language", new Menu.Choices() {
+            public int size() { return Lang.CODES.length; }
+            public String label(int i) { return Lang.NAMES[i]; }
+            public int current() { return Lang.isTurkish() ? 1 : 0; }
+            public void choose(int i) { a.setLanguage(Lang.CODES[i]); }
+        }) {
+            @Override public String hint() { return Lang.t("Menus and messages; the menu restarts from the top", "Menüler ve bildirimler; menü baştan açılır"); }
+        });
+        p.add(new Menu.ToggleItem(Lang.t("Grid (C1)", "Izgara (C1)"), Strings.ON, Strings.OFF, new Menu.Toggle() {
             public boolean get() { return hud.grid; }
             public void set(boolean v) { hud.grid = v; a.savePrefs(); hud.invalidate(); }
         }));
-        p.add(new Menu.ChoiceItem("Çerçeve (C2)", new Menu.Choices() {
+        p.add(new Menu.ChoiceItem(Lang.t("Frame (C2)", "Çerçeve (C2)"), new Menu.Choices() {
             public int size() { return HudView.FRAMES.length; }
-            public String label(int i) { return HudView.FRAMES[i]; }
+            public String label(int i) { return HudView.frameName(i); }
             public int current() { return hud.frame; }
             public void choose(int i) { hud.frame = i; a.savePrefs(); hud.invalidate(); }
         }));
@@ -75,51 +87,78 @@ public final class Modes {
                 public boolean get() { return hud.level; }
                 public void set(boolean v) { hud.level = v; a.savePrefs(); hud.invalidate(); }
             }) {
-                @Override public String hint() { return "Yatay çizgi; ±1° içinde yeşil (a6500)"; }
+                @Override public String hint() { return Lang.t("Horizon line; green within ±1° (a6500)", "Yatay çizgi; ±1° içinde yeşil (a6500)"); }
             });
         }
         final LiveAssist la = a.liveAssist();
-        final String laHint = "Canlı kareden, ~4 kare/sn; menüde, sekansta ve deklanşöre basınca durur ⚠";
+        final String laHint = Lang.t("From live frames, ~4 fps; pauses in menus, sequences and on the shutter ⚠", "Canlı kareden, ~4 kare/sn; menüde, sekansta ve deklanşöre basınca durur ⚠");
         p.add(new Menu.ChoiceItem("Zebra", new Menu.Choices() {
             public int size() { return LiveAnalysis.ZEBRA_IRE.length; }
             public String label(int i) { return LiveAnalysis.zebraLabel(i); }
             public int current() { return la.zebraIdx; }
             public void choose(int i) { la.zebraIdx = i; la.applySettings(); a.savePrefs(); }
         }) {
-            @Override public String hint() { return "Bu parlaklığın üstü çizgili. " + laHint; }
+            @Override public String hint() { return Lang.t("Stripes above this brightness. ", "Bu parlaklığın üstü çizgili. ") + laHint; }
         });
-        p.add(new Menu.ChoiceItem("Odak tepe (peaking)", new Menu.Choices() {
-            public int size() { return LiveAnalysis.PEAK_LABELS.length; }
-            public String label(int i) { return LiveAnalysis.PEAK_LABELS[i]; }
+        p.add(new Menu.ChoiceItem(Lang.t("Focus peaking", "Odak tepe (peaking)"), new Menu.Choices() {
+            public int size() { return LiveAnalysis.PEAK_THRESHOLD.length; }
+            public String label(int i) { return LiveAnalysis.peakLabel(i); }
             public int current() { return la.peakIdx; }
             public void choose(int i) { la.peakIdx = i; la.applySettings(); a.savePrefs(); }
         }) {
-            @Override public String hint() { return "Netlikteki kenarlar renkli. " + laHint; }
+            @Override public String hint() { return Lang.t("Edges in focus are coloured. ", "Netlikteki kenarlar renkli. ") + laHint; }
         });
-        p.add(new Menu.ChoiceItem("Peaking rengi", new Menu.Choices() {
-            public int size() { return LiveAnalysis.PEAK_COLOR_LABELS.length; }
-            public String label(int i) { return LiveAnalysis.PEAK_COLOR_LABELS[i]; }
+        p.add(new Menu.ChoiceItem(Lang.t("Peaking colour", "Peaking rengi"), new Menu.Choices() {
+            public int size() { return LiveAnalysis.PEAK_COLORS.length; }
+            public String label(int i) { return LiveAnalysis.peakColorLabel(i); }
             public int current() { return la.peakColorIdx; }
             public void choose(int i) { la.peakColorIdx = i; la.applySettings(); a.savePrefs(); }
         }));
-        p.add(new Menu.ToggleItem("False color", Strings.ON, Strings.OFF, new Menu.Toggle() {
+        p.add(new Menu.ToggleItem(Lang.t("False colour", "False color"), Strings.ON, Strings.OFF, new Menu.Toggle() {
             public boolean get() { return la.falseColor; }
             public void set(boolean v) { la.falseColor = v; la.applySettings(); a.savePrefs(); }
         }) {
             @Override public String hint() {
-                return "Pozlama haritası: mor/mavi gölge, yeşil orta gri, pembe ten, sarı/kırmızı patlama";
+                return Lang.t("Exposure map: purple/blue shadows, green mid grey, pink skin, yellow/red highlights", "Pozlama haritası: mor/mavi gölge, yeşil orta gri, pembe ten, sarı/kırmızı patlama");
             }
         });
-        p.add(new Menu.Item("Canlı kare") {
+        p.add(new Menu.Item(Lang.t("Live frames", "Canlı kare")) {
             public String value() { return la.status(); }
             public boolean enabled() { return false; }
         });
-        p.add(new Menu.ToggleItem("Kırmızı gece arayüzü", Strings.ON, Strings.OFF, new Menu.Toggle() {
+        p.add(new Menu.ToggleItem(Lang.t("Red night UI", "Kırmızı gece arayüzü"), Strings.ON, Strings.OFF, new Menu.Toggle() {
             public boolean get() { return Theme.isRed(); }
             public void set(boolean v) { Theme.setRed(v); a.savePrefs(); hud.invalidate(); }
         }) {
-            @Override public String hint() { return "Sadece bizim katman; canlı görüntü değişmez"; }
+            @Override public String hint() { return Lang.t("Our overlay only; the live view is unchanged", "Sadece bizim katman; canlı görüntü değişmez"); }
         });
+        return p;
+    }
+
+    /** Version, supported bodies, the not-yet-tested warning and credits. */
+    static Menu.Page about(final SuperActivity a) {
+        Menu.Page p = new Menu.Page(Strings.ABOUT);
+        p.add(new Menu.InfoItem("Darkroom Super App", appVersion(a)));
+        p.add(new Menu.InfoItem(Lang.t("Made for", "Hedef gövdeler"), "a6000, a6500"));
+        p.add(new Menu.InfoItem(Lang.t("Untested", "Denenmedi"), "a6300, a5100, a5000"));
+        p.add(new Menu.InfoItem(Lang.t("Cannot run", "Çalışmaz"), "a6100, a6400, a6600, a6700"));
+        p.add(new Menu.Item(Lang.t("Why", "Neden")) {
+            public String value() { return Lang.t("no PlayMemories Camera Apps", "PlayMemories Camera Apps yok"); }
+            public boolean enabled() { return false; }
+            @Override public String hint() {
+                return Lang.t("The app needs the camera's app platform; newer bodies dropped it",
+                        "Uygulama kameranın uygulama platformuna ihtiyaç duyar; yeni gövdelerde yok");
+            }
+        });
+        p.add(new Menu.Item(Lang.t("Status", "Durum")) {
+            public String value() { return Lang.t("⚠ not camera-tested", "⚠ kamerada denenmedi"); }
+            public boolean enabled() { return false; }
+            @Override public String hint() {
+                return Lang.t("Use a spare card and battery; your own risk", "Yedek kart ve pille kullanın; risk sizde");
+            }
+        });
+        p.add(new Menu.InfoItem(Lang.t("MIT code from", "MIT kod"), "OM-Kamera, pmca-timelapse, OpenMemories"));
+        p.add(new Menu.InfoItem("", "BetterManual, TimeLapse, PMCA-HDMICam"));
         return p;
     }
 
@@ -127,25 +166,25 @@ public final class Modes {
         final CleanHdmi c = a.clean();
         Menu.Page p = new Menu.Page(Strings.CLEAN_HDMI);
         p.add(new Menu.Item("HDMI") {
-            public String value() { return a.hdmiConnected() ? "bağlı" : "bağlı değil"; }
+            public String value() { return a.hdmiConnected() ? Lang.t("connected", "bağlı") : Lang.t("not connected", "bağlı değil"); }
             public boolean enabled() { return false; }
         });
-        p.add(new Menu.ActionItem("Şimdi başlat", "Çıkmak için MENU", new Runnable() {
+        p.add(new Menu.ActionItem(Lang.t("Start now", "Şimdi başlat"), Lang.t("MENU to leave", "Çıkmak için MENU"), new Runnable() {
             public void run() { a.enterClean(); }
         }) {
             @Override public boolean activate() { if (c.isActive()) c.exit(); else a.enterClean(); return true; }
-            @Override public String value() { return c.isActive() ? "açık" : "›"; }
+            @Override public String value() { return c.isActive() ? Lang.t("on", "açık") : "›"; }
             @Override public String hint() {
-                return c.isActive() ? "Kapatmak için ●" : "Tüm ekranda: canlı görüntü dışında hiçbir şey çizilmez";
+                return c.isActive() ? Lang.t("● to turn off", "Kapatmak için ●") : Lang.t("On every screen: nothing but the live view is drawn", "Tüm ekranda: canlı görüntü dışında hiçbir şey çizilmez");
             }
         });
-        p.add(new Menu.ToggleItem("Yöntem", "Sadece HDMI (⚠)", "Tüm ekranlar", new Menu.Toggle() {
+        p.add(new Menu.ToggleItem(Lang.t("Method", "Yöntem"), Lang.t("HDMI only (⚠)", "Sadece HDMI (⚠)"), Lang.t("All screens", "Tüm ekranlar"), new Menu.Toggle() {
             public boolean get() { return c.method == CleanHdmi.Method.HDMI_ONLY; }
             public void set(boolean v) { c.method = v ? CleanHdmi.Method.HDMI_ONLY : CleanHdmi.Method.ALL; a.saveCleanPrefs(); }
         }) {
-            @Override public String hint() { return "Sadece HDMI: LCD'de arayüz kalır (setOSDOutput, cihazda denenecek)"; }
+            @Override public String hint() { return Lang.t("HDMI only: the LCD keeps the UI (setOSDOutput, to try on the body)", "Sadece HDMI: LCD'de arayüz kalır (setOSDOutput, cihazda denenecek)"); }
         });
-        p.add(new Menu.ToggleItem("HDMI takılınca otomatik", Strings.ON, Strings.OFF, new Menu.Toggle() {
+        p.add(new Menu.ToggleItem(Lang.t("Auto when HDMI is plugged in", "HDMI takılınca otomatik"), Strings.ON, Strings.OFF, new Menu.Toggle() {
             public boolean get() { return c.auto; }
             public void set(boolean v) { c.auto = v; a.saveCleanPrefs(); }
         }));
@@ -155,37 +194,37 @@ public final class Modes {
     static Menu.Page info(final SuperActivity a) {
         Caps c = a.camera().caps();
         Menu.Page p = new Menu.Page(Strings.DEBUG);
-        p.add(new Menu.ActionItem("Tanılama dökümü kaydet", "Kartta DARKROOM/CAPS-<model>.TXT; yalnız okur, birkaç sn sürer", new Runnable() {
+        p.add(new Menu.ActionItem(Lang.t("Save diagnostics dump", "Tanılama dökümü kaydet"), Lang.t("DARKROOM/CAPS-<model>.TXT on the card; read-only, takes a few s", "Kartta DARKROOM/CAPS-<model>.TXT; yalnız okur, birkaç sn sürer"), new Runnable() {
             public void run() { a.dumpDiagnostics(); }
         }));
-        p.add(new Menu.InfoItem("Super App sürümü", appVersion(a)));
-        p.add(new Menu.InfoItem("Gövde", c.bodyName));
+        p.add(new Menu.InfoItem(Lang.t("App version", "Super App sürümü"), appVersion(a)));
+        p.add(new Menu.InfoItem(Lang.t("Body", "Gövde"), c.bodyName));
         p.add(new Menu.InfoItem("Android API", String.valueOf(c.sdk)));
-        p.add(new Menu.InfoItem("Çalışma ortamı", Platform.isSony() ? "Sony Scalar" : "FakeBackend"));
-        p.add(new Menu.InfoItem("Eşlenen tuş kodu", String.valueOf(a.keyMap().mappedScanCodes())));
-        p.add(new Menu.InfoItem("ISO tuş kodu", String.valueOf(a.keyMap().isoScanCode())));
-        p.add(new Menu.InfoItem("Creative Style", c.colorModes.size() + " değer"));
-        p.add(new Menu.InfoItem("Picture Effect", c.pictureEffects.size() + " değer"));
-        p.add(new Menu.InfoItem("Kontrast / Doygunluk", c.contrast + " / " + c.saturation));
+        p.add(new Menu.InfoItem(Lang.t("Runtime", "Çalışma ortamı"), Platform.isSony() ? "Sony Scalar" : "FakeBackend"));
+        p.add(new Menu.InfoItem(Lang.t("Mapped key codes", "Eşlenen tuş kodu"), String.valueOf(a.keyMap().mappedScanCodes())));
+        p.add(new Menu.InfoItem(Lang.t("ISO key code", "ISO tuş kodu"), String.valueOf(a.keyMap().isoScanCode())));
+        p.add(new Menu.InfoItem("Creative Style", c.colorModes.size() + Lang.t(" values", " değer")));
+        p.add(new Menu.InfoItem("Picture Effect", c.pictureEffects.size() + Lang.t(" values", " değer")));
+        p.add(new Menu.InfoItem(Lang.t("Contrast / Saturation", "Kontrast / Doygunluk"), c.contrast + " / " + c.saturation));
         p.add(new Menu.InfoItem("WB A-B / G-M", c.wbAB + " / " + c.wbGM));
-        p.add(new Menu.InfoItem("Renk sıcaklığı", c.colorTemp.toString()));
-        p.add(new Menu.InfoItem("Focus shift", (c.focusShift ? ("evet " + c.focusShiftStep) : "hayır")
-                + (c.focusShiftReported != c.focusShift ? " (gövde: evet, a6000 kapısı)" : "")));
-        p.add(new Menu.InfoItem("Focus drive param", c.focusDriveParam + " / hız " + c.maxFocusDriveSpeedParam));
-        p.add(new Menu.InfoItem("Kalite (storage-fmt)", String.valueOf(a.camera().debugParams().get(BodyQuirks.STORAGE_FMT))));
-        p.add(new Menu.InfoItem("Tanınmayan tuşlar", a.keyMap().unknownSummary()));
-        p.add(new Menu.InfoItem("Dahili interval", c.builtinInterval ? ("evet, " + c.builtinIntervalMs.size() + " süre") : "hayır"));
-        p.add(new Menu.InfoItem("Bulb", c.bulb ? "evet" : "hayır"));
-        p.add(new Menu.InfoItem("Sessiz deklanşör", c.silentShutter ? "evet" : "hayır"));
-        p.add(new Menu.InfoItem("ISO AUTO min. enstantane", c.autoShutterLowLimit ? "evet" : "hayır"));
-        p.add(new Menu.InfoItem("Canlı kare (zebra/peaking)", a.liveAssist().status()));
-        p.add(new Menu.InfoItem("Su terazisi", a.rollSupported() ? "evet (ham " + a.lastRoll() + ")" : "hayır"));
-        p.add(new Menu.InfoItem("Odak uzaklığı (ham)", String.valueOf(a.camera().focalLengthRaw())));
-        p.add(new Menu.InfoItem("Diyafram (×100)", String.valueOf(a.camera().apertureX100())));
-        p.add(new Menu.InfoItem("Piksel aralığı", String.format("%.2f µm (%d px)", c.pixelPitchUm(), c.pictureWidthPx)));
+        p.add(new Menu.InfoItem(Lang.t("Colour temperature", "Renk sıcaklığı"), c.colorTemp.toString()));
+        p.add(new Menu.InfoItem("Focus shift", (c.focusShift ? (Lang.t("yes ", "evet ") + c.focusShiftStep) : Lang.t("no", "hayır"))
+                + (c.focusShiftReported != c.focusShift ? Lang.t(" (body: yes, a6000 gate)", " (gövde: evet, a6000 kapısı)") : "")));
+        p.add(new Menu.InfoItem("Focus drive param", c.focusDriveParam + Lang.t(" / speed ", " / hız ") + c.maxFocusDriveSpeedParam));
+        p.add(new Menu.InfoItem(Lang.t("Quality (storage-fmt)", "Kalite (storage-fmt)"), String.valueOf(a.camera().debugParams().get(BodyQuirks.STORAGE_FMT))));
+        p.add(new Menu.InfoItem(Lang.t("Unrecognised keys", "Tanınmayan tuşlar"), a.keyMap().unknownSummary()));
+        p.add(new Menu.InfoItem(Lang.t("Built-in interval", "Dahili interval"), c.builtinInterval ? (Lang.t("yes, ", "evet, ") + c.builtinIntervalMs.size() + Lang.t(" durations", " süre")) : Lang.t("no", "hayır")));
+        p.add(new Menu.InfoItem("Bulb", c.bulb ? Lang.t("yes", "evet") : Lang.t("no", "hayır")));
+        p.add(new Menu.InfoItem(Lang.t("Silent shutter", "Sessiz deklanşör"), c.silentShutter ? Lang.t("yes", "evet") : Lang.t("no", "hayır")));
+        p.add(new Menu.InfoItem(Lang.t("ISO AUTO min. shutter", "ISO AUTO min. enstantane"), c.autoShutterLowLimit ? Lang.t("yes", "evet") : Lang.t("no", "hayır")));
+        p.add(new Menu.InfoItem(Lang.t("Live frames (zebra/peaking)", "Canlı kare (zebra/peaking)"), a.liveAssist().status()));
+        p.add(new Menu.InfoItem(Lang.t("Level", "Su terazisi"), a.rollSupported() ? Lang.t("yes (raw ", "evet (ham ") + a.lastRoll() + ")" : Lang.t("no", "hayır")));
+        p.add(new Menu.InfoItem(Lang.t("Focal length (raw)", "Odak uzaklığı (ham)"), String.valueOf(a.camera().focalLengthRaw())));
+        p.add(new Menu.InfoItem(Lang.t("Aperture (×100)", "Diyafram (×100)"), String.valueOf(a.camera().apertureX100())));
+        p.add(new Menu.InfoItem(Lang.t("Pixel pitch", "Piksel aralığı"), String.format("%.2f µm (%d px)", c.pixelPitchUm(), c.pictureWidthPx)));
         Map<String, String> params = a.camera().debugParams();
-        p.add(new Menu.InfoItem("Parametre anahtarı", String.valueOf(params.size())));
-        p.add(new Menu.InfoItem("Bu oturumda yazılan", a.camera().touchedKeys().toString()));
+        p.add(new Menu.InfoItem(Lang.t("Parameter keys", "Parametre anahtarı"), String.valueOf(params.size())));
+        p.add(new Menu.InfoItem(Lang.t("Written this session", "Bu oturumda yazılan"), a.camera().touchedKeys().toString()));
         return p;
     }
 

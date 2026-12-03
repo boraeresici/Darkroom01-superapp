@@ -1,5 +1,6 @@
 package pmca.superapp.ui;
 
+import pmca.superapp.core.Lang;
 import pmca.superapp.platform.DisplayControl;
 
 /**
@@ -46,18 +47,18 @@ public final class CleanHdmi {
         menuWasVisible = menuVisible;
         Method m = method;
         if (m == Method.HDMI_ONLY && !display.setHdmiGraphics(false)) {
-            ui.toast("HDMI katmanı kapatılamadı, tüm ekran temiz modu");
+            ui.toast(Lang.t("Could not turn off the HDMI overlay; clean on all screens", "HDMI katmanı kapatılamadı, tüm ekran temiz modu"));
             m = Method.ALL;
         }
         activeMethod = m;
         active = true;
         if (m == Method.ALL) {
-            ui.toast("Temiz çıkış: MENU ile çık");
+            ui.toast(Lang.t("Clean output: MENU to leave", "Temiz çıkış: MENU ile çık"));
             ui.setMenuVisible(false);
             ui.setHudVisible(false);
             ui.setToastsEnabled(false);
         } else {
-            ui.toast("HDMI temiz, LCD'de arayüz açık");
+            ui.toast(Lang.t("HDMI clean, UI stays on the LCD", "HDMI temiz, LCD'de arayüz açık"));
         }
         ui.setAutoPowerOff(false);
     }
@@ -71,7 +72,7 @@ public final class CleanHdmi {
         ui.setAutoPowerOff(true);
         active = false;
         activeMethod = null;
-        ui.toast("Temiz çıkış kapandı");
+        ui.toast(Lang.t("Clean output off", "Temiz çıkış kapandı"));
     }
 
     /** Display listener / onResume. */

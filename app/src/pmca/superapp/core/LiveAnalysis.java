@@ -20,9 +20,15 @@ public final class LiveAnalysis {
     public static final int[] ZEBRA_IRE = {0, 70, 80, 90, 95, 100};
     /** Peaking choices as edge thresholds (|dx| + |dy| of luma, 0..1020); 0 = off. ⚠ tune on the body. */
     public static final int[] PEAK_THRESHOLD = {0, 120, 80, 50};
-    public static final String[] PEAK_LABELS = {"Kapalı", "Az", "Orta", "Çok"};
+    private static final String[] PEAK_LABELS_EN = {"Off", "Low", "Mid", "High"};
+    private static final String[] PEAK_LABELS_TR = {"Kapalı", "Az", "Orta", "Çok"};
     public static final int[] PEAK_COLORS = {0xFFFF2020, 0xFFFFE000, 0xFFFFFFFF, 0xFF20A0FF};
-    public static final String[] PEAK_COLOR_LABELS = {"Kırmızı", "Sarı", "Beyaz", "Mavi"};
+    private static final String[] PEAK_COLOR_LABELS_EN = {"Red", "Yellow", "White", "Blue"};
+    private static final String[] PEAK_COLOR_LABELS_TR = {"Kırmızı", "Sarı", "Beyaz", "Mavi"};
+
+    public static String peakLabel(int i) { return Lang.t(PEAK_LABELS_EN, PEAK_LABELS_TR)[clamp(i, PEAK_THRESHOLD.length)]; }
+
+    public static String peakColorLabel(int i) { return Lang.t(PEAK_COLOR_LABELS_EN, PEAK_COLOR_LABELS_TR)[clamp(i, PEAK_COLORS.length)]; }
 
     public static final int ZEBRA_COLOR = 0xC0FFFFFF;
 
@@ -68,7 +74,7 @@ public final class LiveAnalysis {
 
     public static String zebraLabel(int idx) {
         int ire = ZEBRA_IRE[clamp(idx, ZEBRA_IRE.length)];
-        return ire == 0 ? "Kapalı" : ("%" + ire);
+        return ire == 0 ? Lang.t("Off", "Kapalı") : Lang.t(ire + " %", "%" + ire);
     }
 
     /** Rec. 601 luma of an ARGB pixel, 0..255 (OM-Kamera). */

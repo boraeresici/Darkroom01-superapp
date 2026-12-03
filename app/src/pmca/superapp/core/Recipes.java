@@ -20,22 +20,22 @@ public final class Recipes {
         r = new Recipe();
         r.colorMode = "neutral"; r.contrast = -1; r.saturation = -1; r.sharpness = -1;
         r.pictureEffect = "off"; r.droMode = "auto";
-        l.add(new ProfileStore.Profile("Yumuşak Negatif", r));
+        l.add(new ProfileStore.Profile(Lang.t("Soft Negative", "Yumuşak Negatif"), r));
 
         r = new Recipe();
         r.colorMode = "standard"; r.contrast = 1; r.saturation = -2; r.sharpness = 0;
         r.whiteBalance = "auto"; r.wbAB = -1; r.wbGM = 0; r.pictureEffect = "off"; r.droMode = "off";
-        l.add(new ProfileStore.Profile("Soğuk Krom", r));
+        l.add(new ProfileStore.Profile(Lang.t("Cool Chrome", "Soğuk Krom"), r));
 
         r = new Recipe();
         r.colorMode = "portrait"; r.contrast = 0; r.saturation = 0; r.sharpness = -1;
         r.whiteBalance = "auto"; r.wbAB = 2; r.wbGM = 0; r.pictureEffect = "off";
-        l.add(new ProfileStore.Profile("Sıcak Portre", r));
+        l.add(new ProfileStore.Profile(Lang.t("Warm Portrait", "Sıcak Portre"), r));
 
         r = new Recipe();
         r.colorMode = "mono"; r.contrast = 2; r.saturation = 0; r.sharpness = 1;
         r.pictureEffect = "off"; r.droMode = "off";
-        l.add(new ProfileStore.Profile("Sert Mono", r));
+        l.add(new ProfileStore.Profile(Lang.t("Hard Mono", "Sert Mono"), r));
 
         // ---- Instant / film looks (02 §5.3, §6). Our own interpretation: the numbers only take their
         // direction from tools/lut_fit.py measurements of the RawTherapee Film Simulation HaldCLUTs
@@ -51,7 +51,7 @@ public final class Recipes {
         r.whiteBalance = "auto"; r.wbAB = 1; r.wbGM = 0; r.pictureEffect = "off"; r.droMode = "auto";
         r.setExtra(RecipeExtras.K_EXPOSURE, 2);
         depth(r, -1, 4, 2, -3, -3, 1);
-        l.add(new ProfileStore.Profile("Anlık (yumuşak)", r));
+        l.add(new ProfileStore.Profile(Lang.t("Instant (soft)", "Anlık (yumuşak)"), r));
 
         // Same FP-100c direction (AB +1, EV +2/3) on the toy-camera effect for the vignette.
         // Picture Effect → the Creative Style and colour depth are ignored, JPEG only.
@@ -59,7 +59,7 @@ public final class Recipes {
         r.whiteBalance = "auto"; r.wbAB = 1; r.wbGM = 0;
         r.pictureEffect = "toy-camera"; r.setExtra("pe-toy-camera-effect", "normal");
         r.setExtra(RecipeExtras.K_EXPOSURE, 2);
-        l.add(new ProfileStore.Profile("Anlık (vinyetli, JPEG)", r));
+        l.add(new ProfileStore.Profile(Lang.t("Instant (vignette, JPEG)", "Anlık (vinyetli, JPEG)"), r));
 
         // From "Polaroid PX-70 Warm 3": standard base, C +3, S -3, AB +7, GM +3, EV +1/3,
         // depth R+4 Y-4 G-2 C-4 M+6. Tempered to about half (the fit hits the slider limits) and
@@ -70,7 +70,7 @@ public final class Recipes {
         r.whiteBalance = "auto"; r.wbAB = 4; r.wbGM = 2; r.pictureEffect = "off"; r.droMode = "off";
         r.setExtra(RecipeExtras.K_EXPOSURE, 1);
         depth(r, 3, -3, -1, -3, 0, 3);
-        l.add(new ProfileStore.Profile("Polaroid sıcak", r));
+        l.add(new ProfileStore.Profile(Lang.t("Polaroid warm", "Polaroid sıcak"), r));
 
         // From "Polaroid 669 3": standard base, C +2, S 0, AB -4, GM -1, EV +1/3,
         // depth R-3 Y+5 G+2 C-1 B-1 M-1. AB softened to -3; black lift (0.11) is outside layer 1.
@@ -79,7 +79,7 @@ public final class Recipes {
         r.whiteBalance = "auto"; r.wbAB = -3; r.wbGM = -1; r.pictureEffect = "off"; r.droMode = "off";
         r.setExtra(RecipeExtras.K_EXPOSURE, 1);
         depth(r, -3, 4, 2, -1, -1, -1);
-        l.add(new ProfileStore.Profile("Soluk soğuk", r));
+        l.add(new ProfileStore.Profile(Lang.t("Faded cool", "Soluk soğuk"), r));
 
         // From "Kodak Portra 400 2": the fit picks vivid (S ratio 1.27), EV +2/3, AB -1,
         // depth R+2 G+1 C-2 B-2 M+2. We use the portrait base with S +1 instead (skin first)
@@ -89,19 +89,19 @@ public final class Recipes {
         r.whiteBalance = "auto"; r.wbAB = 0; r.wbGM = 0; r.pictureEffect = "off"; r.droMode = "auto";
         r.setExtra(RecipeExtras.K_EXPOSURE, 2);
         depth(r, 2, 0, 1, -2, -2, 2);
-        l.add(new ProfileStore.Profile("Portre filmi", r));
+        l.add(new ProfileStore.Profile(Lang.t("Portrait film", "Portre filmi"), r));
 
         // From "Kodak TRI-X 400 2": mono, C +3 (mid slope 1.29), EV +1/3.
         r = new Recipe();
         r.colorMode = "mono"; r.contrast = 3; r.saturation = 0; r.sharpness = 1;
         r.pictureEffect = "off"; r.droMode = "off";
         r.setExtra(RecipeExtras.K_EXPOSURE, 1);
-        l.add(new ProfileStore.Profile("Gece mono", r));
+        l.add(new ProfileStore.Profile(Lang.t("Night mono", "Gece mono"), r));
 
         r = new Recipe();
         r.colorMode = "standard"; r.contrast = 0; r.saturation = 0; r.sharpness = 0;
         r.whiteBalance = "auto"; r.wbAB = 0; r.wbGM = 0; r.pictureEffect = "off"; r.droMode = "off";
-        l.add(new ProfileStore.Profile("Sıfırla (Standart)", r));
+        l.add(new ProfileStore.Profile(Lang.t("Reset (Standard)", "Sıfırla (Standart)"), r));
         return l;
     }
 
@@ -122,32 +122,32 @@ public final class Recipes {
     public static Recipe sanitize(Recipe in, Caps c, List<String> warnings) {
         Recipe r = in.copy();
         r.colorMode = inList(r.colorMode, c.colorModes, "Creative Style", warnings);
-        r.whiteBalance = inList(r.whiteBalance, c.whiteBalances, "Beyaz dengesi", warnings);
+        r.whiteBalance = inList(r.whiteBalance, c.whiteBalances, Lang.t("White balance", "Beyaz dengesi"), warnings);
         r.pictureEffect = inList(r.pictureEffect, c.pictureEffects, "Picture Effect", warnings);
         r.droMode = inList(r.droMode, c.droModes, "DRO", warnings);
-        r.contrast = inRange(r.contrast, c.contrast, "Kontrast", warnings);
-        r.saturation = inRange(r.saturation, c.saturation, "Doygunluk", warnings);
-        r.sharpness = inRange(r.sharpness, c.sharpness, "Keskinlik", warnings);
+        r.contrast = inRange(r.contrast, c.contrast, Lang.t("Contrast", "Kontrast"), warnings);
+        r.saturation = inRange(r.saturation, c.saturation, Lang.t("Saturation", "Doygunluk"), warnings);
+        r.sharpness = inRange(r.sharpness, c.sharpness, Lang.t("Sharpness", "Keskinlik"), warnings);
         r.wbAB = inRange(r.wbAB, c.wbAB, "WB A-B", warnings);
         r.wbGM = inRange(r.wbGM, c.wbGM, "WB G-M", warnings);
-        r.colorTemp = inRange(r.colorTemp, c.colorTemp, "Renk sıcaklığı", warnings);
-        r.droLevel = inRange(r.droLevel, c.droLevel, "DRO seviyesi", warnings);
+        r.colorTemp = inRange(r.colorTemp, c.colorTemp, Lang.t("Colour temperature", "Renk sıcaklığı"), warnings);
+        r.droLevel = inRange(r.droLevel, c.droLevel, Lang.t("DRO level", "DRO seviyesi"), warnings);
         for (RecipeExtras.Def d : RecipeExtras.ALL) {
             String v = r.extra.get(d.key);
             if (v == null) continue;
             if (d.key.equals(RecipeExtras.K_MIN_SHUTTER)) {
                 Integer raw = r.extraInt(d.key);
                 int i = raw == null ? -1 : pmca.superapp.camera.CameraMath.minShutterIndex(raw);
-                r.setExtra(d.key, !c.autoShutterLowLimit || i < 0 ? drop(d.label, warnings)
+                r.setExtra(d.key, !c.autoShutterLowLimit || i < 0 ? drop(d.label(), warnings)
                         : Integer.valueOf(pmca.superapp.camera.CameraMath.MIN_SHUTTER_RAW[i]));
             } else if (d.isInt) {
                 Caps.Range range = d.key.equals(RecipeExtras.K_EXPOSURE) ? c.expComp : c.extraRanges.get(d.key);
-                Integer n = inRange(r.extraInt(d.key), range == null ? Caps.Range.NONE : range, d.label, warnings);
+                Integer n = inRange(r.extraInt(d.key), range == null ? Caps.Range.NONE : range, d.label(), warnings);
                 r.setExtra(d.key, n);
             } else {
                 List<String> values = c.extraValues.get(d.key);
                 // Unlike the core lists, an unknown option list means "not supported": drop it.
-                r.setExtra(d.key, values == null ? drop(d.label, warnings) : inList(v, values, d.label, warnings));
+                r.setExtra(d.key, values == null ? drop(d.label(), warnings) : inList(v, values, d.label(), warnings));
             }
         }
         // A colour temperature without the colour-temp white balance does nothing; keep the pair.
@@ -158,21 +158,21 @@ public final class Recipes {
     }
 
     private static String drop(String what, List<String> w) {
-        if (w != null) w.add(what + " desteklenmiyor");
+        if (w != null) w.add(what + Lang.t(" not supported", " desteklenmiyor"));
         return null;
     }
 
     private static String inList(String v, List<String> supported, String what, List<String> w) {
         if (v == null) return null;
         if (supported.isEmpty() || supported.contains(v)) return v;
-        if (w != null) w.add(what + ": '" + v + "' yok");
+        if (w != null) w.add(what + ": '" + v + Lang.t("' not available", "' yok"));
         return null;
     }
 
     private static Integer inRange(Integer v, Caps.Range range, String what, List<String> w) {
         if (v == null) return null;
         if (!range.ok()) {
-            if (w != null) w.add(what + " desteklenmiyor");
+            if (w != null) w.add(what + Lang.t(" not supported", " desteklenmiyor"));
             return null;
         }
         int c = range.clamp(v);
