@@ -37,6 +37,9 @@ doğrulanana kadar 0.x.
   gövdeler (a6100/a6400/a6600/a6700: PlayMemories Camera Apps yok), uyarı, atıflar
 - **Test kurulumu:** `./build.sh dist` APK'yı `dist/darkroom-<sürüm>.apk` + `SHA256SUMS` olarak repoya koyar. README:
   uyumluluk tablosu, kurulum adımları, kamera test durumu tablosu (CAUTION notundan bağlantılı)
+- **Lisans ve sorumluluk reddi:** kökte MIT `LICENSE`. README: "Development status" (geliştirme sürüyor, test
+  build'leri kararlı sürüm değil) ve "Disclaimer" (garanti ve sorumluluk yok, yazarlar da henüz kendi kameralarında
+  denemedi, kurulum Sony desteği dışında, Sony ile ilişki yok); CAUTION notu buna bağlanır
 - **Derleme:** `ScalarCompat` uygulama kaynağına alındı (`app/src/pmca/compat/`); dışarıdan yalnız Sony stub jar
   gerekir, yolu `SONY_SDK` ya da git dışındaki `app/local.sdk`. Sürüm 0.3.0, versionCode 3
 
