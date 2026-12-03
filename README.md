@@ -5,7 +5,7 @@
 > aşamasında**; hiçbir özellik henüz gerçek bir a6000 ya da a6500'de doğrulanmadı. Kamerayı dondurabilir, yeniden
 > başlatabilir, ayarlarını değiştirebilir ya da kareleri kaydetmeyebilir. Önemli çekimlerde, değerli verisi olan
 > kartla ve tek kameranızla **kullanmayın**. Denemek isterseniz yalnızca boş/yedekli bir kartla, yedek pil hazırken ve
-> önce `04_uat_senaryolari.md` §15 (tanılama dökümü) ile başlayın. Sorumluluk kullanıcıdadır.
+> önce UAT §15 (tanılama dökümü) ile başlayın. Sorumluluk kullanıcıdadır.
 >
 > *Not tested on a camera yet: use at your own risk, never with a card or a shoot you cannot afford to lose.*
 
@@ -14,7 +14,7 @@ yardımcısı, temiz HDMI ve HUD. PlayMemories Camera Apps / OpenMemories üzeri
 olmayan ya da eksik kalan işleri tek uygulamada toplar.
 
 > **Durum:** 0.3.0 geliştiriliyor (`dev/0.3`). Kod ve JVM testleri hazır, **kamerada henüz denenmedi**. ⚠ işaretli her
-> şey cihazda doğrulanmayı bekliyor: cihaz oturumu `DEVAM_PROMPT.md` Prompt A, kabul testleri `04_uat_senaryolari.md`.
+> şey cihazda doğrulanmayı bekliyor: cihaz oturumu ve kabul testleri yerel `prd/` belgelerinde.
 
 <table>
 <tr>
@@ -93,7 +93,7 @@ C2 çerçeve (Yok → 2.39 → 16:9 → 4:5 → 1:1), DISP HUD'u gizler. Deklan�
 | **Cihaz bilgisi** | Gövde yetenekleri, tuş kodları, tanınmayan tuşlar (gimbal eşlemesi için), parametreler | ✅ | ✅ |
 
 ⚠ = mantık testli, gövde davranışı cihazda doğrulanacak. Gimbal (Zhiyun Weebill 3S) kameranın kendi arayüzüyle
-çalışır; uygulama açıkken davranış cihazda görülecek (`06_kod_alim_plani.md` §3).
+çalışır; uygulama açıkken davranış cihazda görülecek.
 
 ## Sürümler
 
@@ -102,7 +102,7 @@ C2 çerçeve (Yok → 2.39 → 16:9 → 4:5 → 1:1), DISP HUD'u gizler. Deklan�
 | Darkroom Super App | **0.3.0** geliştiriliyor; son sürüm 0.2.0 (`VERSION`). Geçmiş: `CHANGELOG.md` |
 | Paket | `pmca.superapp` (kurulu sürümün üstüne yazılabilmesi için değişmedi) |
 | a6000 | firmware 3.21, Android 2.3.7 / API 10, kurulum `pmca-console install` |
-| a6500 | firmware 1.06, Android 4.1.2 / API 16, kurulum `pmca-console updatershell` (00_on_kontrol.md §4) |
+| a6500 | firmware 1.06, Android 4.1.2 / API 16, kurulum `pmca-console updatershell` |
 | APK | minSdk 10, targetSdk 10, yalnızca v1 imza, ~87 KiB |
 | Derleme araçları | OpenJDK 17, Android build-tools 36.1.0, platform android-36 (yalnızca `api-versions.xml` / `android.jar` için) |
 | Sony API | `rea-datas/sdk/scalar-common-stub.jar` (compileOnly), a6500'e özgü çağrılar `ScalarCompat` ile |
@@ -118,19 +118,15 @@ cd app
 anahtarla imzalanan güncelleme kurulu sürümün üstüne yazılmaz. Ayrıntılar, laptopta test (FakeBackend + klavye),
 kameraya kurulum ve cihazda doğrulanacaklar: [app/README.md](app/README.md).
 
+> Derleme `rea-datas/sdk/` (Sony stub jar + `ScalarCompat`) ister; bu klasör repoda değildir, yerelde bulunmalıdır.
+
 ## Belgeler
 
 | Dosya | İçerik |
 |---|---|
 | [idea.md](idea.md) | Özellik fikirleri |
-| [00_on_kontrol.md](00_on_kontrol.md) | Fizibilite, mimari (§3), a6500 kurulumu (§4), derleme hattı (§6), durum (§8) |
-| [02_tarifler_ve_renk.md](02_tarifler_ve_renk.md) | Tarifler, renk katmanları, LUT analizi |
-| [03_kullanici_sikayetleri.md](03_kullanici_sikayetleri.md) | Kullanıcı şikayetleri ve karşılıkları, backlog |
-| [04_uat_senaryolari.md](04_uat_senaryolari.md) | Kabul testi senaryoları (laptop, a6000, a6500, HDMI) |
-| [05_referans_repolar.md](05_referans_repolar.md) | GitHub referans repo analizi: varsayım düzeltmeleri, öncelikli iş listesi (P0–P3), lisanslar |
-| [06_kod_alim_plani.md](06_kod_alim_plani.md) | Referans kodlardan modül modül alım planı, uygulama sırası (§4), Weebill 3S gimbal |
-| [DEVAM_PROMPT.md](DEVAM_PROMPT.md) | Sonraki oturumlar için hazır komutlar (A: cihaz, C/C2: tarifler, D: şikayetler) |
-| [rea-datas/](rea-datas/) | Firmware analizinden çıkan API haritaları, stub, ScalarCompat, pmca-info |
+| [app/README.md](app/README.md) | Derleme, laptopta test, kurulum, cihazda doğrulanacaklar |
+| [CHANGELOG.md](CHANGELOG.md) | Sürüm geçmişi |
 | [app/NOTICE.md](app/NOTICE.md) | Üçüncü taraf atıfları (MIT), lisans metinleri `app/licenses/` |
 
 ## Klasörler
@@ -138,8 +134,9 @@ kameraya kurulum ve cihazda doğrulanacaklar: [app/README.md](app/README.md).
 ```
 app/          uygulama: src/, test/, tools/ (apicheck, verify, lut_fit, mkscreens), licenses/, build.sh
 docs/img/     README örnek ekranları (SVG, app/tools/mkscreens.py üretir)
-rea-datas/    firmware'den çıkarılan API verisi ve araçları, compat kaynakları
-refs/         referans repolar (repoya girmez; app/NOTICE.md'deki adreslerden klonlanır)
+rea-datas/    firmware'den çıkarılan API verisi, stub jar, ScalarCompat (yerel, repoya girmez; derleme için gerekli)
+prd/          planlama belgeleri: ön kontrol, tarifler, UAT, referans analizi, alım planı (yerel, repoya girmez)
+refs/         referans repolar (yerel, repoya girmez; app/NOTICE.md'deki adreslerden klonlanır)
 ```
 
 ## Lisans ve güvenlik
