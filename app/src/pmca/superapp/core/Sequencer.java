@@ -123,21 +123,21 @@ public final class Sequencer {
         if (!running) return;
         Step s = current;
         if (s != null) try { s.cancel(); } catch (RuntimeException ignored) {}
-        finish(false, "Durduruldu");
+        finish(false, Lang.t("Stopped", "Durduruldu"));
     }
 
     private void runStep(int attemptNo) {
         if (!running) return;
         if (attemptNo == 0) {
             current = program.next(index);
-            if (current == null) { finish(true, "Tamamlandı"); return; }
+            if (current == null) { finish(true, Lang.t("Done", "Tamamlandı")); return; }
             if (listener != null) listener.onProgress(index, program.total(), current.label());
         }
         attempt = attemptNo;
         final int myRun = ++runId;
         final Step step = current;
         final Runnable timeout = new Runnable() {
-            public void run() { if (myRun == runId) onStepFailed(step, "zaman aşımı"); }
+            public void run() { if (myRun == runId) onStepFailed(step, Lang.t("timed out", "zaman aşımı")); }
         };
         clock.post(timeout, stepTimeoutMs);
         Ctx ctx = new Ctx() {
@@ -189,7 +189,7 @@ public final class Sequencer {
         program = null;
         listener = null;
         String m = msg;
-        try { p.cleanup(); } catch (RuntimeException e) { m = msg + " (temizlik hatası: " + e.getMessage() + ")"; }
+        try { p.cleanup(); } catch (RuntimeException e) { m = msg + Lang.t(" (cleanup error: ", " (temizlik hatası: ") + e.getMessage() + ")"; }
         if (l != null) l.onFinished(ok, m);
     }
 }

@@ -1,5 +1,6 @@
 package pmca.superapp.modes;
 
+import pmca.superapp.core.Lang;
 import pmca.superapp.core.ProfileStore;
 import pmca.superapp.core.Recipe;
 import pmca.superapp.core.Recipes;
@@ -34,19 +35,19 @@ public final class ProfilesMode {
                 public String value() { return summary(pr.recipe); }
                 public boolean activate() { load(h, pr); return true; }
                 public boolean adjust(int dir) { h.push(actions(h, idx)); return true; }
-                public String hint() { return "● yükle   ▶ seçenekler"; }
+                public String hint() { return Lang.t("● load   ▶ options", "● yükle   ▶ seçenekler"); }
             });
         }
-        p.add(new Menu.ActionItem("+ Şu anki ayarları kaydet", null, new Runnable() {
+        p.add(new Menu.ActionItem(Lang.t("+ Save the current settings", "+ Şu anki ayarları kaydet"), null, new Runnable() {
             public void run() {
-                String name = store.nextName("Profil");
+                String name = store.nextName(Lang.t("Profile", "Profil"));
                 store.put(name, h.camera().readRecipe());
-                h.toast("Kaydedildi: " + name);
+                h.toast(Lang.t("Saved: ", "Kaydedildi: ") + name);
                 rebuild(p, h);
                 h.refresh();
             }
         }));
-        p.add(new Menu.ActionItem("+ Başlangıç tariflerini ekle", "Kendi değerlerimiz; kamerada ayarlayın", new Runnable() {
+        p.add(new Menu.ActionItem(Lang.t("+ Add the starter recipes", "+ Başlangıç tariflerini ekle"), Lang.t("Our own values; fine-tune on the camera", "Kendi değerlerimiz; kamerada ayarlayın"), new Runnable() {
             public void run() {
                 int n = 0;
                 for (ProfileStore.Profile s : Recipes.starters()) {
@@ -54,7 +55,7 @@ public final class ProfilesMode {
                     for (ProfileStore.Profile e : store.all()) if (e.name.equals(s.name)) { exists = true; break; }
                     if (!exists) { store.put(s.name, s.recipe); n++; }
                 }
-                h.toast(n + " tarif eklendi");
+                h.toast(n + Lang.t(" recipes added", " tarif eklendi"));
                 rebuild(p, h);
                 h.refresh();
             }
@@ -66,14 +67,14 @@ public final class ProfilesMode {
         final ProfileStore store = h.profiles();
         final ProfileStore.Profile pr = store.get(idx);
         Menu.Page a = new Menu.Page(pr.name);
-        a.add(new Menu.ActionItem("Yükle", null, new Runnable() {
+        a.add(new Menu.ActionItem(Lang.t("Load", "Yükle"), null, new Runnable() {
             public void run() { load(h, pr); h.pop(); }
         }));
-        a.add(new Menu.ActionItem("Şu anki ayarlarla güncelle", null, new Runnable() {
-            public void run() { store.put(pr.name, h.camera().readRecipe()); h.toast("Güncellendi"); h.pop(); }
+        a.add(new Menu.ActionItem(Lang.t("Update with the current settings", "Şu anki ayarlarla güncelle"), null, new Runnable() {
+            public void run() { store.put(pr.name, h.camera().readRecipe()); h.toast(Lang.t("Updated", "Güncellendi")); h.pop(); }
         }));
-        a.add(new Menu.ActionItem("Sil", null, new Runnable() {
-            public void run() { store.remove(idx); h.toast("Silindi: " + pr.name); h.pop(); }
+        a.add(new Menu.ActionItem(Lang.t("Delete", "Sil"), null, new Runnable() {
+            public void run() { store.remove(idx); h.toast(Lang.t("Deleted: ", "Silindi: ") + pr.name); h.pop(); }
         }));
         for (String line : details(pr.recipe)) a.add(new Menu.InfoItem(line, null));
         return a;
@@ -84,9 +85,9 @@ public final class ProfilesMode {
         Recipe ok = Recipes.sanitize(pr.recipe, h.camera().caps(), warn);
         try {
             h.camera().applyRecipe(ok);
-            h.toast(warn.isEmpty() ? ("Yüklendi: " + pr.name) : (pr.name + " — " + warn.get(0)));
+            h.toast(warn.isEmpty() ? (Lang.t("Loaded: ", "Yüklendi: ") + pr.name) : (pr.name + " — " + warn.get(0)));
         } catch (RuntimeException e) {
-            h.toast("Kamera reddetti: " + e.getMessage());
+            h.toast(Lang.t("Camera refused: ", "Kamera reddetti: ") + e.getMessage());
         }
         h.settingsWritten();
     }

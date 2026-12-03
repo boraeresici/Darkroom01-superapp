@@ -7,6 +7,7 @@
  */
 package pmca.superapp.ui;
 
+import pmca.superapp.core.Lang;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Log;
@@ -48,7 +49,7 @@ public final class LiveAssist {
     /** The worker actually running (thread is only the wish); cleared when it has stopped the sequence. */
     private volatile Thread worker;
     private volatile String failed;
-    private volatile String stat = "kapalı";
+    private volatile String stat = "";
 
     public int zebraIdx, peakIdx, peakColorIdx;
     public boolean falseColor;
@@ -106,19 +107,19 @@ public final class LiveAssist {
 
     /** One line for the info page and the diagnostics dump. */
     public String status() {
-        if (failed != null) return "alınamadı: " + failed;
-        if (!settings.any()) return "kapalı";
-        if (thread == null) return "beklemede (" + pauseText() + ")";
+        if (failed != null) return Lang.t("failed: ", "alınamadı: ") + failed;
+        if (!settings.any()) return Lang.t("off", "kapalı");
+        if (thread == null) return Lang.t("waiting (", "beklemede (") + pauseText() + ")";
         return stat;
     }
 
     private String pauseText() {
-        if (cam == null) return "kamera yok";
+        if (cam == null) return Lang.t("no camera", "kamera yok");
         StringBuilder b = new StringBuilder();
-        if ((pause & PAUSE_MENU) != 0) b.append("menü ");
-        if ((pause & PAUSE_SEQUENCE) != 0) b.append("sekans ");
-        if ((pause & PAUSE_SHUTTER) != 0) b.append("deklanşör ");
-        if ((pause & PAUSE_HIDDEN) != 0) b.append("HUD gizli ");
+        if ((pause & PAUSE_MENU) != 0) b.append(Lang.t("menu ", "menü "));
+        if ((pause & PAUSE_SEQUENCE) != 0) b.append(Lang.t("sequence ", "sekans "));
+        if ((pause & PAUSE_SHUTTER) != 0) b.append(Lang.t("shutter ", "deklanşör "));
+        if ((pause & PAUSE_HIDDEN) != 0) b.append(Lang.t("HUD hidden ", "HUD gizli "));
         return b.toString().trim();
     }
 
@@ -176,7 +177,7 @@ public final class LiveAssist {
                 if (thread != me) break;
                 sink.onMask(m); // the previous mask is left to the GC: the HUD may still draw it
                 long ms = System.currentTimeMillis() - t0;
-                stat = w + "×" + h + ", " + ms + " ms/kare, " + (jpeg.length / 1024) + " KB";
+                stat = w + "×" + h + ", " + ms + Lang.t(" ms/frame, ", " ms/kare, ") + (jpeg.length / 1024) + " KB";
                 long rest = FRAME_PERIOD_MS - ms;
                 if (rest > 0) sleep(rest);
             }

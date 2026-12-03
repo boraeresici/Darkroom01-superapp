@@ -6,13 +6,16 @@
 > camera, change its settings, or fail to save frames. **Do not use it** for a shoot that matters, with a card holding
 > data you cannot lose, or on your only camera. If you want to try it, use an empty or backed-up card, keep a spare
 > battery ready, and start with the diagnostics dump (*Device info → Save diagnostics dump*). Use at your own risk.
+>
+> What has been confirmed on a camera so far is tracked in the **[camera test status](#camera-test-status)** table:
+> treat every feature without a ✅ there as unproven.
 
 **One APK for the Sony a6000 and a6500**: film-style colour recipes, Holy Grail time-lapse, focus stacking, bracketing,
 bulb timer, an astro helper, clean HDMI and a HUD. It runs on PlayMemories Camera Apps / OpenMemories and brings
 together what the camera's own menus lack or do only halfway.
 
-> **Status:** 0.3.0 in development (branch `dev/0.3`). The code and its JVM tests are done; **nothing has run on a
-> camera yet.** Everything marked ⚠ is waiting for verification on the body.
+> **Status:** 0.3.0 test build ([`dist/darkroom-0.3.0.apk`](dist/)). The code and its JVM tests are done; **nothing
+> has run on a camera yet.** Everything marked ⚠ is waiting for verification on the body.
 
 <table>
 <tr>
@@ -39,7 +42,20 @@ together what the camera's own menus lack or do only halfway.
 
 <sub>The sample screens are not device captures. They are drawn with the `MenuView` / `HudView` measurements for the
 640×480 frame buffer (`app/tools/mkscreens.py`), and the values are examples. The camera shows that buffer stretched
-horizontally on its 16:9 LCD. The in-app UI is in Turkish.</sub>
+horizontally on its 16:9 LCD. The screens show the Turkish UI; English is the default (see Language below).</sub>
+
+## Compatibility
+
+The app needs **PlayMemories Camera Apps**, the Android-based app platform inside the camera. Every a6xxx has a
+BIONZ X processor, so the processor is not what decides it: the app platform is. Sony dropped it from the newer bodies.
+
+| Body | Status |
+|---|---|
+| **a6000**, **a6500** | Target bodies. Built and tested against their firmware (a6000 3.21, a6500 1.06) |
+| a6300, a5100, a5000 | Have the app platform, so the APK may install, but **never tried**: no support |
+| a6100, a6400, a6600, a6700 | **Cannot run it**: no PlayMemories Camera Apps |
+
+The same list is in the app under *About*.
 
 ## Menu flow
 
@@ -159,6 +175,14 @@ repo or the APK.
 - Level line on the a6500 (green within ±1°).
 - **Red night UI** for astro work. It changes only the app's overlay, not the live view.
 
+### Language
+
+- **English** (default) or **Turkish**, chosen at the top of *Display (HUD) → Language*. The menu restarts from
+  the top in the new language; the choice is kept.
+- Menus, hints and messages are translated. Logs, the CSV shot log and the diagnostics dump stay in English.
+- ⚠ Whether the camera's font shows the Turkish letters ş, ğ and ı is not confirmed yet. English uses plain
+  letters only, which is one reason it is the default.
+
 ### Safety and diagnostics
 
 - **Settings are always restored:**
@@ -171,6 +195,7 @@ repo or the APK.
     cancel.
 - **No firmware writes:** calls such as `ScalarProperties.set*`, `resetAll`, `requestPowerOff` or formatting do not
   exist in the code.
+- **About:** version, supported and unsupported bodies, the not-yet-tested warning and credits.
 - **Device info:** body capabilities, key codes, unrecognised keys (for mapping a gimbal or remote), focus-drive
   parameters, quality setting, lens values and all camera parameters.
 - **Diagnostics dump:** writes `DARKROOM/CAPS-<MODEL>.TXT` to the card.
@@ -197,15 +222,73 @@ repo or the APK.
 ⚠ = the logic is tested; the body's behaviour still has to be confirmed on the camera. A gimbal (e.g. Zhiyun
 Weebill 3S) works through the camera's own interface; how it behaves while the app is open will be checked on the body.
 
+## Install the test build
+
+The ready-made APK of the current version is in [`dist/`](dist/):
+
+| File | |
+|---|---|
+| `dist/darkroom-0.3.0.apk` | Darkroom Super App 0.3.0, package `pmca.superapp`, v1-signed |
+| `dist/SHA256SUMS` | Checksum: `shasum -a 256 -c SHA256SUMS` inside `dist/` |
+
+Before installing, read the warning at the top. Use a card with nothing you need on it, and keep a spare battery.
+
+- **a6000** (firmware 3.21): `pmca-console install -f dist/darkroom-0.3.0.apk` over USB
+  ([Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE)).
+- **a6500** (firmware 1.06): the plain USB installer is closed on this firmware. The path read from the
+  Sony-PMCA-RE source, **not tried yet**:
+  1. `pmca-console updatershell` starts a shell from the updater partition; the main firmware is not changed.
+  2. In that shell, back up first (`info`, `backup`).
+  3. Then either `install` the APK, or use `tweak` → *Enable USB app installer* (one reversible byte) and install as
+     on the a6000.
+- **First run:** open *Device info → Save diagnostics dump* before anything else. If the camera hangs, the last line
+  of `DARKROOM/CAPS-<MODEL>.TXT` names the call that did it.
+- **Updates:** a newer APK signed with the same key installs over this one, and profiles are kept. Uninstall with
+  the camera's own *Application Management* menu.
+
+## Camera test status
+
+Filled in as features are tried on a real body. Until a row has ✅ for your body, treat it as unproven (see the
+warning at the top).
+
+⬜ not tried yet · ✅ works · ❌ fails (see notes) · ➖ not on this body
+
+| Feature | a6000 | a6500 | Notes |
+|---|:-:|:-:|---|
+| Install and launch | ⬜ | ⬜ | |
+| Diagnostics dump | ⬜ | ⬜ | Run first |
+| Turkish letters on screen (ş ğ ı) | ⬜ | ⬜ | Only matters for the Turkish UI |
+| Settings restored on exit / after a crash | ⬜ | ⬜ | |
+| Recipe (all fields reach the JPEG) | ⬜ | ⬜ | |
+| Profiles and starter recipes | ⬜ | ⬜ | |
+| Interval, software timer | ⬜ | ⬜ | |
+| Interval, built-in | ➖ | ⬜ | |
+| Start at a clock time | ⬜ | ⬜ | Camera clock read |
+| Long-exposure NR guard | ⬜ | ⬜ | |
+| Shot log `LOG.CSV` (no lost frames) | ⬜ | ⬜ | |
+| Holy Grail | ⬜ | ⬜ | Meter sign and rate |
+| Focus stack | ➖ | ⬜ | Blocked on the a6000 |
+| Exposure bracket | ⬜ | ⬜ | |
+| Bulb timer | ⬜ | ⬜ | Hold / release |
+| Astro: 500 / NPF, send to Bulb / Interval | ⬜ | ⬜ | Focal length unit |
+| Astro: focus to infinity | ➖ | ⬜ | |
+| a6000 RAW-only prompt | ⬜ | ➖ | |
+| Clean HDMI | ⬜ | ⬜ | |
+| Screen dimming | ⬜ | ⬜ | |
+| HUD: grid, frames, histogram | ⬜ | ⬜ | |
+| Level line | ➖ | ⬜ | Roll unit and sign |
+| Zebra / focus peaking / false colour | ⬜ | ⬜ | a6500 may give no frames |
+| Own shutter while zebra is on | ⬜ | ⬜ | |
+
 ## Versions
 
 | | |
 |---|---|
-| Darkroom Super App | **0.3.0** in development; latest release 0.2.0 (`VERSION`). History: [CHANGELOG.md](CHANGELOG.md) |
+| Darkroom Super App | **0.3.0** test build, not camera-tested (`VERSION`). History: [CHANGELOG.md](CHANGELOG.md) |
 | Package | `pmca.superapp` (unchanged, so updates install over earlier versions) |
 | a6000 | firmware 3.21, Android 2.3.7 / API 10, install with `pmca-console install` |
-| a6500 | firmware 1.06, Android 4.1.2 / API 16, install with `pmca-console updatershell` |
-| APK | minSdk 10, targetSdk 10, v1 signature only, ~100 KiB |
+| a6500 | firmware 1.06, Android 4.1.2 / API 16, install through `pmca-console updatershell` |
+| APK | minSdk 10, targetSdk 10, v1 signature only, ~117 KiB |
 | Build tools | OpenJDK 17, Android build-tools 36.1.0, platform android-36 (used only for `api-versions.xml` / `android.jar`) |
 
 ## Quick start
@@ -213,10 +296,12 @@ Weebill 3S) works through the camera's own interface; how it behaves while the a
 ```sh
 cd app
 ./build.sh test      # JVM tests + build + checks → build/superapp.apk and build/superapp-<version>.apk
+./build.sh dist      # the same, then copies the APK to dist/darkroom-<version>.apk with its SHA-256
 ```
 
-- **Sony API files:** the build needs the Sony API stub jar and the `ScalarCompat` sources. These come from firmware
-  analysis and are kept out of the repo.
+- **Sony API stub:** the build compiles against `scalar-common-stub.jar`, taken from firmware analysis and kept out
+  of the repo. Point the build at its folder with `SONY_SDK=/path/to/sdk`, or put that path on one line in
+  `app/local.sdk` (gitignored).
 - **Signing key:** `app/keys/superapp.keystore` is generated on the first build and is not committed. Back it up: an
   update signed with a different key will not install over an existing one.
 - **More detail:** testing on a laptop (FakeBackend + keyboard), installing on the camera and the list of items to
@@ -226,6 +311,7 @@ cd app
 
 ```
 app/          the app: src/, test/, tools/ (apicheck, verify, lut_fit, mkscreens), licenses/, build.sh
+dist/         the test build of the current version (APK + SHA256SUMS)
 docs/img/     README sample screens (SVG, generated by app/tools/mkscreens.py)
 ```
 

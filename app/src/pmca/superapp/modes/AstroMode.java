@@ -1,5 +1,6 @@
 package pmca.superapp.modes;
 
+import pmca.superapp.core.Lang;
 import pmca.superapp.camera.CameraBackend;
 import pmca.superapp.camera.CameraMath;
 import pmca.superapp.camera.Caps;
@@ -37,49 +38,49 @@ final class AstroMode {
         p.add(new Menu.Item("Lens") {
             public String value() {
                 int raw = cam.focalLengthRaw();
-                return raw > 0 ? fmt(CameraMath.focalMm(raw)) + " mm (ham " + raw + ")" : "odak yok";
+                return raw > 0 ? fmt(CameraMath.focalMm(raw)) + Lang.t(" mm (raw ", " mm (ham ") + raw + ")" : Lang.t("no focal length", "odak yok");
             }
             public boolean enabled() { return false; }
-            public String hint() { return "Zoom: halkayı biraz çevirin. Manuel lens: odak uzaklığını elle girin"; }
+            public String hint() { return Lang.t("Zoom: turn the ring a little. Manual lens: enter the focal length by hand", "Zoom: halkayı biraz çevirin. Manuel lens: odak uzaklığını elle girin"); }
         });
-        p.add(new Menu.ChoiceItem("Odak uzaklığı", new Menu.Choices() {
+        p.add(new Menu.ChoiceItem(Lang.t("Focal length", "Odak uzaklığı"), new Menu.Choices() {
             public int size() { return FOCAL_MM.length; }
-            public String label(int i) { return FOCAL_MM[i] == 0 ? "lensten" : FOCAL_MM[i] + " mm"; }
+            public String label(int i) { return FOCAL_MM[i] == 0 ? Lang.t("from lens", "lensten") : FOCAL_MM[i] + " mm"; }
             public int current() { return focalIdx; }
             public void choose(int i) { focalIdx = i; }
         }));
-        p.add(new Menu.ChoiceItem("Diyafram", new Menu.Choices() {
+        p.add(new Menu.ChoiceItem(Lang.t("Aperture", "Diyafram"), new Menu.Choices() {
             public int size() { return F_X10.length; }
             public String label(int i) {
                 if (F_X10[i] > 0) return "f/" + fmt(F_X10[i] / 10.0);
                 int a = cam.apertureX100();
-                return a > 0 ? "lensten (f/" + fmt(a / 100.0) + ")" : "lensten";
+                return a > 0 ? Lang.t("from lens (f/", "lensten (f/") + fmt(a / 100.0) + ")" : Lang.t("from lens", "lensten");
             }
             public int current() { return fIdx; }
             public void choose(int i) { fIdx = i; }
         }));
-        p.add(new Menu.ToggleItem("Kural", "NPF", "500", new Menu.Toggle() {
+        p.add(new Menu.ToggleItem(Lang.t("Rule", "Kural"), "NPF", "500", new Menu.Toggle() {
             public boolean get() { return npfRule; }
             public void set(boolean v) { npfRule = v; }
         }) {
-            @Override public String hint() { return npfRule ? "NPF: diyafram ve piksel aralığını da hesaba katar (24 MP için daha kısa)" : "500 / (odak × 1.5)"; }
+            @Override public String hint() { return npfRule ? Lang.t("NPF: also counts aperture and pixel pitch (shorter for 24 MP)", "NPF: diyafram ve piksel aralığını da hesaba katar (24 MP için daha kısa)") : Lang.t("500 / (focal length × 1.5)", "500 / (odak × 1.5)"); }
         });
-        p.add(new Menu.Item("En uzun pozlama") {
+        p.add(new Menu.Item(Lang.t("Longest exposure", "En uzun pozlama")) {
             public String value() {
                 double t = maxSeconds(cam);
-                return t <= 0 ? "odak uzaklığı gerekli" : fmt(t) + " s  ·  " + CameraMath.formatShutter(CameraMath.SHUTTER[CameraMath.shutterIndexAtMost(t)]);
+                return t <= 0 ? Lang.t("focal length needed", "odak uzaklığı gerekli") : fmt(t) + " s  ·  " + CameraMath.formatShutter(CameraMath.SHUTTER[CameraMath.shutterIndexAtMost(t)]);
             }
             public boolean enabled() { return false; }
         });
         if (c.focusShift) {
-            p.add(new Menu.ActionItem("Sonsuza odakla", "⚠ Lens ∞'u geçebilir; büyüterek kontrol edin", new Runnable() {
+            p.add(new Menu.ActionItem(Lang.t("Focus to infinity", "Sonsuza odakla"), Lang.t("⚠ The lens may go past ∞; check with magnification", "⚠ Lens ∞'u geçebilir; büyüterek kontrol edin"), new Runnable() {
                 public void run() { focusFar(h); }
             }));
         }
-        p.add(new Menu.ActionItem("Bulb'a aktar", "Süreyi Bulb zamanlayıcıya yazar", new Runnable() {
+        p.add(new Menu.ActionItem(Lang.t("Send to Bulb", "Bulb'a aktar"), Lang.t("Writes the time into the Bulb timer", "Süreyi Bulb zamanlayıcıya yazar"), new Runnable() {
             public void run() { toBulb(h); }
         }));
-        p.add(new Menu.ActionItem("Interval'a aktar", "Enstantane + aralık (M modu)", new Runnable() {
+        p.add(new Menu.ActionItem(Lang.t("Send to Interval", "Interval'a aktar"), Lang.t("Shutter + interval (M mode)", "Enstantane + aralık (M modu)"), new Runnable() {
             public void run() { toInterval(h); }
         }));
         return p;
@@ -106,8 +107,8 @@ final class AstroMode {
 
     static void toBulb(Host h) {
         double t = maxSeconds(h.camera());
-        if (t <= 0) { h.toast("Önce odak uzaklığını girin"); return; }
-        if (t < SequenceModes.BULB_S[0]) { h.toast("Süre " + fmt(t) + " s: Bulb için kısa, Interval'a aktarın"); return; }
+        if (t <= 0) { h.toast(Lang.t("Enter the focal length first", "Önce odak uzaklığını girin")); return; }
+        if (t < SequenceModes.BULB_S[0]) { h.toast(Lang.t("Time ", "Süre ") + fmt(t) + Lang.t(" s: too short for Bulb, send to Interval", " s: Bulb için kısa, Interval'a aktarın")); return; }
         int best = 0;
         for (int i = 0; i < SequenceModes.BULB_S.length; i++) if (SequenceModes.BULB_S[i] <= t) best = i;
         SequenceModes.buDur = best;
@@ -123,14 +124,14 @@ final class AstroMode {
     static void toInterval(Host h) {
         CameraBackend cam = h.camera();
         double t = maxSeconds(cam);
-        if (t <= 0) { h.toast("Önce odak uzaklığını girin"); return; }
+        if (t <= 0) { h.toast(Lang.t("Enter the focal length first", "Önce odak uzaklığını girin")); return; }
         int cur = CameraMath.shutterIndex(cam.getShutterSpeed());
-        if (cur < 0) { h.toast("Enstantaneyi M modunda BULB dışı bir değere alın"); return; }
+        if (cur < 0) { h.toast(Lang.t("In M mode, set the shutter to a value other than BULB", "Enstantaneyi M modunda BULB dışı bir değere alın")); return; }
         int target = CameraMath.shutterIndexAtMost(t);
         try {
             if (target != cur) cam.adjustShutterSpeed(target - cur);
         } catch (RuntimeException e) {
-            h.toast("Değiştirilemedi: " + e.getMessage());
+            h.toast(Lang.t("Could not change: ", "Değiştirilemedi: ") + e.getMessage());
             return;
         }
         int[] ss = CameraMath.SHUTTER[target];
@@ -139,7 +140,7 @@ final class AstroMode {
         for (int i = SequenceModes.INTERVAL_S.length - 1; i >= 0; i--) if (SequenceModes.INTERVAL_S[i] >= need) iv = i;
         SequenceModes.ivInterval = iv;
         h.settingsWritten();
-        h.toast("Enstantane " + CameraMath.formatShutter(ss) + ", aralık " + SequenceModes.INTERVAL_S[iv] + " s");
+        h.toast(Lang.t("Shutter ", "Enstantane ") + CameraMath.formatShutter(ss) + Lang.t(", interval ", ", aralık ") + SequenceModes.INTERVAL_S[iv] + " s");
         h.push(SequenceModes.interval(h, cam.caps()));
     }
 
@@ -157,13 +158,13 @@ final class AstroMode {
         m.put("focus-mode", "manual");
         cam.write(m);
         h.settingsWritten();
-        h.run("Sonsuz odak", new Sequencer.Program() {
+        h.run(Lang.t("Focus to infinity", "Sonsuz odak"), new Sequencer.Program() {
             boolean end;
             int cur = step; // big steps first; when the body refuses one, finish with single steps
             public Sequencer.Step next(int i) {
                 if (end || i >= 600) return null;
-                if (i % 2 == 1) return Sequencer.delay("otur", 60);
-                return new Sequencer.SimpleStep("odak →∞") {
+                if (i % 2 == 1) return Sequencer.delay(Lang.t("settle", "otur"), 60);
+                return new Sequencer.SimpleStep(Lang.t("focus →∞", "odak →∞")) {
                     public void run(Sequencer.Ctx ctx) {
                         if (!cam.shiftFocus(cur)) { if (cur > 1) cur = 1; else end = true; }
                         ctx.done();

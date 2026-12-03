@@ -1,5 +1,6 @@
 package pmca.superapp;
 
+import pmca.superapp.core.Lang;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.os.Bundle;
@@ -97,6 +98,8 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         installScreenOnCrashHandler();
 
         prefs = getSharedPreferences("superapp", MODE_PRIVATE);
+        Lang.set(prefs.getString("lang", Lang.EN)); // English unless Turkish was chosen
+        Strings.apply();
         profiles = new ProfileStore(new File(getFilesDir(), "profiles.txt"));
         guard = new SessionGuard(new File(getFilesDir(), "session_backup.txt"));
         keys = new KeyMap(Platform.isSony());
@@ -125,7 +128,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
                 handler.post(new Runnable() { public void run() { hud.setLiveMask(m); } });
             }
             public void onFailed(final String why) {
-                handler.post(new Runnable() { public void run() { toast("Canlı kare alınamadı, zebra/peaking kapalı: " + why); } });
+                handler.post(new Runnable() { public void run() { toast(Lang.t("No live frames, zebra/peaking off: ", "Canlı kare alınamadı, zebra/peaking kapalı: ") + why); } });
             }
         });
         assist.zebraIdx = prefs.getInt("zebra", 0);
@@ -156,12 +159,12 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
             cam.open();
         } catch (RuntimeException e) {
             Log.e(TAG, "open failed", e);
-            toast("Kamera açılamadı: " + e.getMessage());
+            toast(Lang.t("Camera could not open: ", "Kamera açılamadı: ") + e.getMessage());
             return;
         }
         int recovered = guard.recoverCrashedSession(writer());
         guard.begin(writer());
-        if (recovered > 0) toast("Önceki oturum geri yüklendi (" + recovered + " ayar)");
+        if (recovered > 0) toast(Lang.t("Previous session restored (", "Önceki oturum geri yüklendi (") + recovered + Lang.t(" settings)", " ayar)"));
         if (surfaceReady) cam.attachPreview(surface.getHolder());
         try { cam.setDirectShutter(true); } catch (RuntimeException e) { Log.w(TAG, "directShutter: " + e); }
         cam.setHistogramListener(new CameraBackend.HistogramListener() {
@@ -194,8 +197,8 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
             display.setScreenOff(false);
         }
         saver = new ScreenSaver(clock, display, new ScreenSaver.Ui() {
-            public void onWake() { toast("Ekran " + (ScreenSaver.OFF_AFTER_MS / 1000) + " sn açık" + batteryText()); }
-            public void onUnavailable() { toast("Ekran karartılamadı (HDMI ya da gövde reddetti)"); }
+            public void onWake() { toast(Lang.t("Screen on for ", "Ekran ") + (ScreenSaver.OFF_AFTER_MS / 1000) + Lang.t(" s", " sn açık") + batteryText()); }
+            public void onUnavailable() { toast(Lang.t("Could not dim the screen (HDMI, or the body refused)", "Ekran karartılamadı (HDMI ya da gövde reddetti)")); }
         });
         lastRoll = null;
         rollSupported = display.setRollListener(new DisplayControl.RollListener() {
@@ -336,7 +339,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         switch (a) {
             case SIM_HDMI: if (display instanceof FakeDisplay) ((FakeDisplay) display).toggleHdmi(); return;
             case C1: hud.grid = !hud.grid; savePrefs(); hud.invalidate(); return;
-            case C2: hud.frame = (hud.frame + 1) % HudView.FRAMES.length; savePrefs(); hud.invalidate(); toast("Çerçeve: " + HudView.FRAMES[hud.frame]); return;
+            case C2: hud.frame = (hud.frame + 1) % HudView.FRAMES.length; savePrefs(); hud.invalidate(); toast(Lang.t("Frame: ", "Çerçeve: ") + HudView.frameName(hud.frame)); return;
             case DISP:
                 hudVisible = !hudVisible;
                 hud.setVisibility(hudVisible ? View.VISIBLE : View.INVISIBLE);
@@ -473,7 +476,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         f.line("");
         f.line("== end");
         f.sync();
-        toast(f.error() == null ? "Kaydedildi: " + f.path() : "Yazılamadı: " + f.error().getMessage());
+        toast(f.error() == null ? Lang.t("Saved: ", "Kaydedildi: ") + f.path() : Lang.t("Could not write: ", "Yazılamadı: ") + f.error().getMessage());
     }
 
     public boolean keepOnExit() { return prefs.getBoolean("keep", false); }
@@ -487,6 +490,17 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     public KeyMap keyMap() { return keys; }
 
     public LiveAssist liveAssist() { return assist; }
+
+    /** Switches the UI language and rebuilds the menu from the root, back on the Display page. */
+    public void setLanguage(String code) {
+        if (code.equals(Lang.code())) return;
+        Lang.set(code);
+        Strings.apply();
+        prefs.edit().putString("lang", Lang.code()).commit();
+        nav.reset(Modes.root(this));
+        nav.push(Modes.display(this));
+        refresh();
+    }
 
     public void savePrefs() {
         prefs.edit().putBoolean("grid", hud.grid).putInt("frame", hud.frame)
@@ -506,7 +520,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
             android.content.Intent b = registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
             if (b == null) return "";
             int level = b.getIntExtra("level", -1), scale = b.getIntExtra("scale", 100);
-            return level < 0 ? "" : "  ·  pil %" + (100 * level / Math.max(1, scale));
+            return level < 0 ? "" : Lang.t("  ·  battery %", "  ·  pil %") + (100 * level / Math.max(1, scale));
         } catch (RuntimeException e) {
             return "";
         }
@@ -530,7 +544,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         if (cam == null) return;
         Menu.Page p = nav.top();
         hud.setStatus(cam.name() + (p != null && nav.isVisible() ? "  ·  " + p.title : "")
-                + (keepOnExit() ? "  ·  kalıcı" : ""));
+                + (keepOnExit() ? Lang.t("  ·  keep", "  ·  kalıcı") : ""));
     }
 
     private void updateFakePreview() {

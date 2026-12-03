@@ -4,8 +4,12 @@
 #
 #   ./build.sh            build + checks  -> build/superapp.apk
 #   ./build.sh test       also run the JVM unit tests first
+#   ./build.sh dist       tests + build, then copy the APK to ../dist/ with its SHA-256 (the test build in the repo)
 #
-# Environment overrides: ANDROID_SDK, JDK_BIN, BUILD_TOOLS, PLATFORM, KEYSTORE, KS_PASS.
+# Environment overrides: ANDROID_SDK, JDK_BIN, BUILD_TOOLS, PLATFORM, KEYSTORE, KS_PASS, SONY_SDK.
+#
+# Sony SDK stub jar (compileOnly, from firmware analysis; not in the repo), first found of:
+#   $SONY_SDK, the path in app/local.sdk (one line, gitignored), ../rea-datas/sdk.
 set -euo pipefail
 
 APP="$(cd "$(dirname "$0")" && pwd)"
@@ -15,25 +19,26 @@ JDK_BIN="${JDK_BIN:-/opt/homebrew/opt/openjdk@17/bin}"
 BUILD_TOOLS="${BUILD_TOOLS:-$ANDROID_SDK/build-tools/36.1.0}"
 PLATFORM="${PLATFORM:-$ANDROID_SDK/platforms/android-36}"
 ANDROID_JAR="$PLATFORM/android.jar"
-STUB="$SONY/rea-datas/sdk/scalar-common-stub.jar"
-COMPAT_SRC="$SONY/rea-datas/sdk/compat/src"
+if [[ -z "${SONY_SDK:-}" && -f "$APP/local.sdk" ]]; then SONY_SDK="$(head -n1 "$APP/local.sdk")"; fi
+SONY_SDK="${SONY_SDK:-$SONY/rea-datas/sdk}"
+STUB="$SONY_SDK/scalar-common-stub.jar"
 OUT="$APP/build"
 KEYSTORE="${KEYSTORE:-$APP/keys/superapp.keystore}"
 KS_PASS="${KS_PASS:-superapp}"
 APK="$OUT/superapp.apk"
 
 for f in "$ANDROID_JAR" "$STUB" "$BUILD_TOOLS/d8" "$BUILD_TOOLS/aapt" "$JDK_BIN/javac"; do
-  [[ -e "$f" ]] || { echo "missing: $f" >&2; exit 1; }
+  [[ -e "$f" ]] || { echo "missing: $f (Sony stub jar: set SONY_SDK or app/local.sdk)" >&2; exit 1; }
 done
 export PATH="$JDK_BIN:$PATH"
 
-if [[ "${1:-}" == "test" ]]; then "$APP/test/run.sh"; fi
+if [[ "${1:-}" == "test" || "${1:-}" == "dist" ]]; then "$APP/test/run.sh"; fi
 
 rm -rf "$OUT"
 mkdir -p "$OUT/classes" "$OUT/dex"
 
 echo "== javac"
-find "$APP/src" "$COMPAT_SRC" -name '*.java' > "$OUT/sources.txt"
+find "$APP/src" -name '*.java' > "$OUT/sources.txt"
 # java.* comes from android.jar (bootclasspath), Sony classes from the stub (compile only, not packaged).
 javac -source 8 -target 8 -encoding UTF-8 -Xlint:-options -nowarn \
   -bootclasspath "$ANDROID_JAR" -cp "$STUB" \
@@ -75,3 +80,14 @@ echo "== verify"
 "$APP/tools/verify.sh" "$APK"
 cp "$APK" "$OUT/superapp-$VERSION.apk"
 echo "versioned copy: build/superapp-$VERSION.apk"
+
+if [[ "${1:-}" == "dist" ]]; then
+  DIST="$APP/../dist"
+  mkdir -p "$DIST"
+  rm -f "$DIST"/darkroom-*.apk
+  NAME="darkroom-$VERSION.apk"
+  cp "$APK" "$DIST/$NAME"
+  (cd "$DIST" && shasum -a 256 "$NAME" > SHA256SUMS)
+  echo "dist: dist/$NAME"
+  cat "$DIST/SHA256SUMS"
+fi

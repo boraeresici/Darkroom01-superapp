@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="pmca.superapp" android:versionCode="2" android:versionName="0.2.0">
+    package="pmca.superapp" android:versionCode="3" android:versionName="0.3.0">
     <!-- a6000: Android 2.3.7 / API 10, a6500: 4.1.2 / API 16. targetSdk stays 10 so both bodies
          and JB keep legacy behaviour; phones/emulators need adb install bypass-low-target-sdk-block. -->
     <uses-sdk android:minSdkVersion="10" android:targetSdkVersion="10" />
