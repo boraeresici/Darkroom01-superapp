@@ -307,3 +307,11 @@ sekans bitince resim önizleme süresi eski hâline döner ve kameranın deklan�
 | U-14.5 ⚠ | A0, A5 | U-14.4, ama "Dokunma" | "aralık 5 sn yapıldı"; kareler 5 sn arayla, her biri NR ile | Kart, EXIF |
 | U-14.6 ⚠ | A0, A5 | Çekim günlüğü Açık, aralık 2 sn, 30 kare | **Kritik:** 30 karenin hepsi kartta (açık dosya sorunu olmamalı). Kartta `DARKROOM/LOG.CSV`: sütun başlığı, `# run_id=` satırları, her kare için FIRE + SLOT_DONE | Kart (PC'de açın) |
 | U-14.7 | A0, A5 | U-14.6'daki CSV'yi pmca-timelapse `tools/analyze_log.py` ile okuyun | Araç dosyayı hatasız okur | Laptop |
+
+## 15. Tanılama dökümü (0.3.0) — cihaz oturumunun ilk adımı
+
+| ID | Ortam | Adımlar | Beklenen | Nereden |
+|---|---|---|---|---|
+| U-15.1 | L | Cihaz bilgisi → Tanılama dökümü kaydet | "Kaydedildi: …/DARKROOM/CAPS-….TXT"; dosyada "Darkroom view" ve FakeBackend parametreleri | `adb pull`, ekran |
+| U-15.2 ⚠ | A0, A5 | Aynısı, **ilk iş olarak** (önemli dosyası olmayan kartla) | Dosya "== end" ile biter. Kamera donarsa/yeniden başlarsa: son satırdaki çağrı adı suçludur; bildirin, o getter dışlanacak | Kart (PC) |
+| U-15.3 | A0, A5 | Dosyayı repoya `docs/camera-sessions/<gövde>-<tarih>/` altına koyun | Açık ⚠ soruların çoğu buradan yanıtlanır: focus-drive, storage-fmt değerleri, ISO listesi, LENR, ISV tuş kodları, CameraSequence / DeviceBuffer varlığı (canlı kare, madde 4) | Repo |

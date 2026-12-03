@@ -183,7 +183,8 @@ Bluetooth tarafında geliştirme **gerekmiyor / mümkün değil**: a6000 ve a650
    olay kodu logu (cihaz oturumunun verimini belirler). UAT senaryoları. Kamera gerekmez.
 2. ✅ (0.3.0) pmca-timelapse `core/`: ExposureRamp + RampController → Holy Grail; LenrGuard, StartTime (kamera RTC),
    ShotLogCsv (`DARKROOM/LOG.CSV`, aç-yaz-kapat). 67 referans testi `org.junit` uyum katmanıyla.
-3. Tanılama / CAPS dökümü (P2'den P1'e): ⚠ sorularının çoğunu tek cihaz oturumunda yanıtlar.
+3. ✅ (0.3.0) Tanılama / CAPS dökümü: Cihaz bilgisi → `DARKROOM/CAPS-<MODEL>.TXT` (UAT §15). ⚠ sorularının çoğunu tek
+   cihaz oturumunda yanıtlar.
 4. Canlı kare + zebra / peaking / false color (ayrı thread).
 5. Kapalı döngü odak: önce a6500, cihaz teyidinden sonra.
 6. Doğrudan başlatma: yayın zamanlaması cihazda görülene kadar bekler.

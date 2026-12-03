@@ -24,6 +24,6 @@ echo "== ModeTests"
 echo "== Ported reference tests (pmca-timelapse, org.junit shim)"
 "$JDK_BIN/java" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.JUnitRunner \
   pmca.superapp.core.ExposureRampTest pmca.superapp.core.RampControllerTest \
-  pmca.superapp.core.LenrGuardTest pmca.superapp.core.StartTimeTest pmca.superapp.core.WallClockTest pmca.superapp.core.ShotLogCsvTest
+  pmca.superapp.core.LenrGuardTest pmca.superapp.core.StartTimeTest pmca.superapp.core.WallClockTest pmca.superapp.core.ShotLogCsvTest pmca.superapp.core.CapsFormatTest
 echo "== lut_fit selftest"
 python3 -I "$APP/tools/lut_fit.py" --selftest

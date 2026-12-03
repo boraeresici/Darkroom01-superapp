@@ -21,6 +21,9 @@ doğrulanana kadar 0.x.
 - **Interval eklentileri (pmca-timelapse, MIT, 67 test):** başlangıç saati (kamera RTC'si, `TimeUtil`; geçtiyse ertesi
   gün), uzun pozlama NR koruması (koşu boyunca kapatır ve geri açar, ya da aralığı yükseltir), kartta
   `DARKROOM/LOG.CSV` çekim günlüğü (pmca-timelapse biçimi; yalnız kareler arasında, her seferinde aç-yaz-kapat)
+- **Tanılama dökümü:** Cihaz bilgisi → "Tanılama dökümü kaydet" → `DARKROOM/CAPS-<MODEL>.TXT`: bizim görüşümüz
+  (Caps, tuşlar, saat, a6000 kapıları) + yalnız okuyan Sony API taraması (getter'lar, flatten, sınıf/metot/sabit
+  listeleri; pmca-timelapse CapsDump, MIT). Her çağrının adı çağrıdan önce karta yazılır
 - **Ad: Darkroom Super App** (uygulama listesi; menü başlığında "Darkroom"). Paket `pmca.superapp` aynı kaldı,
   kurulu sürümün üstüne yazılır. README: örnek ekranlar (`docs/img/*.svg`, `app/tools/mkscreens.py`), Mermaid menü
   akışı, özellik tablosu

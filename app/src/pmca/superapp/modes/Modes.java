@@ -117,6 +117,9 @@ public final class Modes {
     static Menu.Page info(final SuperActivity a) {
         Caps c = a.camera().caps();
         Menu.Page p = new Menu.Page(Strings.DEBUG);
+        p.add(new Menu.ActionItem("Tanılama dökümü kaydet", "Kartta DARKROOM/CAPS-<model>.TXT; yalnız okur, birkaç sn sürer", new Runnable() {
+            public void run() { a.dumpDiagnostics(); }
+        }));
         p.add(new Menu.InfoItem("Super App sürümü", appVersion(a)));
         p.add(new Menu.InfoItem("Gövde", c.bodyName));
         p.add(new Menu.InfoItem("Android API", String.valueOf(c.sdk)));
@@ -147,7 +150,7 @@ public final class Modes {
         return p;
     }
 
-    static String appVersion(SuperActivity a) {
+    public static String appVersion(SuperActivity a) {
         try {
             android.content.pm.PackageInfo pi = a.getPackageManager().getPackageInfo(a.getPackageName(), 0);
             return pi.versionName + " (" + pi.versionCode + ")";

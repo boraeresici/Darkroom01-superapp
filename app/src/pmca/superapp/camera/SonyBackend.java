@@ -354,6 +354,8 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
 
     public Map<String, String> debugParams() { return Flat.split(flatten()); }
 
+    public void dumpCaps(DumpOut out) { SonyCapsDump.dump(cam, out); }
+
     // ---------------------------------------------------------------- capabilities
 
     private Caps readCaps() {

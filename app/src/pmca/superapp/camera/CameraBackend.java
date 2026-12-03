@@ -145,6 +145,17 @@ public interface CameraBackend {
 
     // ---------------------------------------------------------------- debugging
 
+    /** Sink for the diagnostics dump. begin() reaches the card before the call it names (a crash leaves its name last). */
+    interface DumpOut {
+        void line(String s);
+        void begin(String s);
+        void end(String s);
+        void sync();
+    }
+
+    /** Read-only probe of the body's API into out (pmca-timelapse CapsDump, MIT). Never sets anything. */
+    void dumpCaps(DumpOut out);
+
     /** Key/value view of the last flatten() for the debug screen. */
     Map<String, String> debugParams();
 }

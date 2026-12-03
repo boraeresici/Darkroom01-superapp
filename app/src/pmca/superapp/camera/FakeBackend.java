@@ -254,6 +254,12 @@ public final class FakeBackend implements CameraBackend {
 
     public Boolean longExposureNr() { return Boolean.valueOf("true".equals(params.get("long-exposure-nr"))); }
 
+    public void dumpCaps(DumpOut out) {
+        out.line("== FakeBackend parameters");
+        for (Map.Entry<String, String> e : params.entrySet()) out.line(e.getKey() + "=" + e.getValue());
+        out.sync();
+    }
+
     public boolean setLongExposureNr(boolean on) {
         Map<String, String> m = new LinkedHashMap<String, String>();
         m.put("long-exposure-nr", String.valueOf(on));

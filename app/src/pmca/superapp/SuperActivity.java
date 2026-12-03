@@ -387,6 +387,47 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
 
     public void appendCard(String relPath, String firstLineIfNew, String text) { card.append(relPath, firstLineIfNew, text); }
 
+    /**
+     * DARKROOM/CAPS-<MODEL>.TXT for the device session: our view (Caps, keys, clock, quirks) first,
+     * then the read-only Sony API probe. Runs on the UI thread on purpose: written as it goes.
+     */
+    public void dumpDiagnostics() {
+        if (cam == null || seq.isRunning()) return;
+        pmca.superapp.camera.Caps c = cam.caps();
+        pmca.superapp.platform.DumpFile f = new pmca.superapp.platform.DumpFile(
+                "DARKROOM/" + pmca.superapp.core.CapsFormat.capsFileName(c.bodyName), true);
+        pmca.superapp.core.WallTime wall = wallNow();
+        f.line("# " + Strings.APP + " " + Modes.appVersion(this) + " diagnostics");
+        f.line("# wall=" + wall.format("yyyy-MM-dd HH:mm:ss") + " clock=" + wall.source + " utc_offset_min=" + wall.utcOffsetMinutes());
+        f.line("Build.MODEL = " + android.os.Build.MODEL + ", DEVICE = " + android.os.Build.DEVICE
+                + ", RELEASE = " + android.os.Build.VERSION.RELEASE + ", SDK = " + android.os.Build.VERSION.SDK_INT
+                + ", INCREMENTAL = " + android.os.Build.VERSION.INCREMENTAL);
+        f.line("");
+        f.line("== Darkroom view");
+        f.line("caps: " + c.summary());
+        f.line("focusShift allowed=" + c.focusShift + " bodyReports=" + c.focusShiftReported + " step=" + c.focusShiftStep
+                + " focus-drive-supported=" + c.focusDriveParam + " max-focus-drive-speed=" + c.maxFocusDriveSpeedParam);
+        f.line("expComp=" + c.expComp + " step=" + c.expCompStep + " bulb=" + c.bulb + " builtinInterval=" + c.builtinInterval
+                + " " + c.builtinIntervalMs + " autoShutterLowLimit=" + c.autoShutterLowLimit + " pictureWidthPx=" + c.pictureWidthPx);
+        f.line("colorModes=" + c.colorModes);
+        f.line("pictureEffects=" + c.pictureEffects);
+        f.line("whiteBalances=" + c.whiteBalances + " droModes=" + c.droModes);
+        f.line("extraRanges=" + c.extraRanges + " extraValues=" + c.extraValues);
+        f.line("iso=" + cam.getIso() + " longExposureNr=" + cam.longExposureNr() + " shutter="
+                + pmca.superapp.camera.CameraMath.formatShutter(cam.getShutterSpeed()) + " focalRaw=" + cam.focalLengthRaw()
+                + " apertureX100=" + cam.apertureX100() + " inhibition=" + cam.inhibition());
+        f.line("rawOnlyRisk=" + pmca.superapp.core.BodyQuirks.rawOnlyRisk(c.bodyName, c.sdk,
+                cam.debugParams().get(pmca.superapp.core.BodyQuirks.STORAGE_FMT)));
+        f.line("keys: mapped=" + keys.mappedScanCodes() + " iso=" + keys.isoScanCode() + " unknown=" + keys.unknownSummary());
+        f.line("roll: supported=" + rollSupported + " last=" + lastRoll + " display=" + (display == null ? "?" : display.activeDevice()));
+        f.sync();
+        cam.dumpCaps(f);
+        f.line("");
+        f.line("== end");
+        f.sync();
+        toast(f.error() == null ? "Kaydedildi: " + f.path() : "Yazılamadı: " + f.error().getMessage());
+    }
+
     public boolean keepOnExit() { return prefs.getBoolean("keep", false); }
 
     public void setKeepOnExit(boolean keep) { prefs.edit().putBoolean("keep", keep).commit(); }

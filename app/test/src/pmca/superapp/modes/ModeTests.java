@@ -136,6 +136,7 @@ public final class ModeTests {
         public void startBuiltinInterval(int ms, IntervalListener l) { builtinRunning = true; log.add("builtin start " + ms); l.onStarted(true); }
         public void stopBuiltinInterval() { if (builtinRunning) log.add("builtin stop t=" + clk.now()); builtinRunning = false; }
         public Map<String, String> debugParams() { return p; }
+        public void dumpCaps(DumpOut out) { out.line("mem"); }
         // Holy Grail: a scene that darkens sunsetEvPerMin per (virtual) minute; meter every 500 ms
         MeterListener meter;
         boolean meterSupported = true;
