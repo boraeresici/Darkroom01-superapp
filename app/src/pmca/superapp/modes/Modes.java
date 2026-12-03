@@ -5,7 +5,9 @@ import pmca.superapp.camera.Caps;
 import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.platform.Platform;
 import pmca.superapp.ui.CleanHdmi;
+import pmca.superapp.core.LiveAnalysis;
 import pmca.superapp.ui.HudView;
+import pmca.superapp.ui.LiveAssist;
 import pmca.superapp.ui.Menu;
 import pmca.superapp.ui.Strings;
 import pmca.superapp.ui.Theme;
@@ -32,7 +34,7 @@ public final class Modes {
         p.add(new Menu.ActionItem(Strings.CLEAN_HDMI, "Arayüzsüz görüntü (webcam / kayıt cihazı)", new Runnable() {
             public void run() { a.push(cleanHdmi(a)); }
         }));
-        p.add(new Menu.ActionItem(Strings.DISPLAY, "Izgara, çerçeve, histogram, gece modu", new Runnable() {
+        p.add(new Menu.ActionItem(Strings.DISPLAY, "Izgara, çerçeve, histogram, zebra, peaking, gece modu", new Runnable() {
             public void run() { a.push(display(a)); }
         }));
         p.add(new Menu.ActionItem(Strings.DEBUG, null, new Runnable() {
@@ -76,6 +78,42 @@ public final class Modes {
                 @Override public String hint() { return "Yatay çizgi; ±1° içinde yeşil (a6500)"; }
             });
         }
+        final LiveAssist la = a.liveAssist();
+        final String laHint = "Canlı kareden, ~4 kare/sn; menüde, sekansta ve deklanşöre basınca durur ⚠";
+        p.add(new Menu.ChoiceItem("Zebra", new Menu.Choices() {
+            public int size() { return LiveAnalysis.ZEBRA_IRE.length; }
+            public String label(int i) { return LiveAnalysis.zebraLabel(i); }
+            public int current() { return la.zebraIdx; }
+            public void choose(int i) { la.zebraIdx = i; la.applySettings(); a.savePrefs(); }
+        }) {
+            @Override public String hint() { return "Bu parlaklığın üstü çizgili. " + laHint; }
+        });
+        p.add(new Menu.ChoiceItem("Odak tepe (peaking)", new Menu.Choices() {
+            public int size() { return LiveAnalysis.PEAK_LABELS.length; }
+            public String label(int i) { return LiveAnalysis.PEAK_LABELS[i]; }
+            public int current() { return la.peakIdx; }
+            public void choose(int i) { la.peakIdx = i; la.applySettings(); a.savePrefs(); }
+        }) {
+            @Override public String hint() { return "Netlikteki kenarlar renkli. " + laHint; }
+        });
+        p.add(new Menu.ChoiceItem("Peaking rengi", new Menu.Choices() {
+            public int size() { return LiveAnalysis.PEAK_COLOR_LABELS.length; }
+            public String label(int i) { return LiveAnalysis.PEAK_COLOR_LABELS[i]; }
+            public int current() { return la.peakColorIdx; }
+            public void choose(int i) { la.peakColorIdx = i; la.applySettings(); a.savePrefs(); }
+        }));
+        p.add(new Menu.ToggleItem("False color", Strings.ON, Strings.OFF, new Menu.Toggle() {
+            public boolean get() { return la.falseColor; }
+            public void set(boolean v) { la.falseColor = v; la.applySettings(); a.savePrefs(); }
+        }) {
+            @Override public String hint() {
+                return "Pozlama haritası: mor/mavi gölge, yeşil orta gri, pembe ten, sarı/kırmızı patlama";
+            }
+        });
+        p.add(new Menu.Item("Canlı kare") {
+            public String value() { return la.status(); }
+            public boolean enabled() { return false; }
+        });
         p.add(new Menu.ToggleItem("Kırmızı gece arayüzü", Strings.ON, Strings.OFF, new Menu.Toggle() {
             public boolean get() { return Theme.isRed(); }
             public void set(boolean v) { Theme.setRed(v); a.savePrefs(); hud.invalidate(); }
@@ -140,6 +178,7 @@ public final class Modes {
         p.add(new Menu.InfoItem("Bulb", c.bulb ? "evet" : "hayır"));
         p.add(new Menu.InfoItem("Sessiz deklanşör", c.silentShutter ? "evet" : "hayır"));
         p.add(new Menu.InfoItem("ISO AUTO min. enstantane", c.autoShutterLowLimit ? "evet" : "hayır"));
+        p.add(new Menu.InfoItem("Canlı kare (zebra/peaking)", a.liveAssist().status()));
         p.add(new Menu.InfoItem("Su terazisi", a.rollSupported() ? "evet (ham " + a.lastRoll() + ")" : "hayır"));
         p.add(new Menu.InfoItem("Odak uzaklığı (ham)", String.valueOf(a.camera().focalLengthRaw())));
         p.add(new Menu.InfoItem("Diyafram (×100)", String.valueOf(a.camera().apertureX100())));

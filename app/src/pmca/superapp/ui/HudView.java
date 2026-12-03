@@ -2,12 +2,14 @@ package pmca.superapp.ui;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.view.View;
 
 /**
- * Overlay drawn above the live view: rule-of-thirds grid, aspect frames (2.39:1, 4:5, 1:1, 16:9),
- * luminance histogram and status / sequence lines. It only draws on our UI layer; the camera's
+ * Overlay drawn above the live view: zebra / peaking / false colour mask (LiveAssist), rule-of-thirds
+ * grid, aspect frames (2.39:1, 4:5, 1:1, 16:9), luminance histogram and status / sequence lines. It only draws on our UI layer; the camera's
  * preview itself is never modified.
  */
 public final class HudView extends View {
@@ -23,6 +25,9 @@ public final class HudView extends View {
     public static final float ROLL_UNITS_PER_DEGREE = 1f;
     private Integer roll;
     private short[] hist;
+    private Bitmap liveMask;
+    private final RectF maskDst = new RectF();
+    private final Paint maskP = new Paint();
     private String status = "";
     private String big;
     private String sub;
@@ -46,6 +51,12 @@ public final class HudView extends View {
     /** Roll from the level sensor (null: no sensor, line hidden). */
     public void setRoll(Integer raw) { roll = raw; if (level) invalidate(); }
 
+    /**
+     * LiveAssist mask (UI thread). Stretched over the whole view, the same assumption as the grid and
+     * frames: the live view fills the view. ⚠ alignment to check on the body.
+     */
+    public void setLiveMask(Bitmap m) { liveMask = m; invalidate(); }
+
     public void setStatus(String s) { status = s == null ? "" : s; invalidate(); }
 
     /** Big centred text for running sequences (null hides it). */
@@ -56,6 +67,12 @@ public final class HudView extends View {
         int w = getWidth(), h = getHeight();
         line.setColor(Theme.HUD);
         text.setColor(Theme.TEXT);
+
+        Bitmap m = liveMask;
+        if (m != null && !m.isRecycled()) {
+            maskDst.set(0, 0, w, h);
+            c.drawBitmap(m, null, maskDst, maskP); // no filtering: crisp stripes and edges
+        }
 
         // Frame: mask outside the chosen aspect ratio, centred in the 3:2 view.
         float fl = 0, ft = 0, fr = w, fb = h;

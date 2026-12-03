@@ -145,3 +145,6 @@ a6000: `pmca-console install -f build/superapp.apk`. a6500: `prd/00_on_kontrol.m
 14. **Diyafram:** `getAperture()` ×100 mü (f/3.5 → 350)?
 15. **Sonsuza odakla:** `shiftFocusPosition(+)` uzak yöne mi gidiyor, lens sonunda `false` dönüyor mu, süre makul mü?
 16. **Su terazisi (a6500):** roll değerinin birimi ve işareti (`HudView.ROLL_UNITS_PER_DEGREE`), güncelleme sıklığı.
+17. **Canlı kare (zebra / peaking / false color):** `CameraSequence.startPreviewSequence` JPEG kare veriyor mu
+    (a6000 üç kaynakta evet, a6500 bilinmiyor)? Önizleme dizisi açıkken gövdenin kendi deklanşörü çalışıyor mu
+    (uygulama S1'de durduruyor)? Maske hizası, kare süresi, `LiveAnalysis.PEAK_THRESHOLD` eşikleri. (UAT §16)

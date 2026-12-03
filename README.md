@@ -143,6 +143,16 @@ repo or the APK.
 - Either nothing is drawn on any screen, or the overlay is turned off on HDMI only, leaving the LCD usable.
 - Can start automatically when the cable is plugged in.
 
+**Live exposure and focus aids** ⚠: computed in software from the live view.
+- **Zebra** stripes above 70–100 % brightness.
+- **Focus peaking** in three sensitivities and four colours, for manual focus.
+- **False colour** exposure map: purple/blue shadows, green middle grey, pink skin tones, yellow/red highlights
+  close to clipping.
+- Frames come from the camera's preview sequence (JPEG, about 4 per second) and are analysed on a background
+  thread.
+- The aids pause while the menu is open, during sequences and while the shutter button is pressed, so the
+  camera never shoots with the preview sequence running.
+
 **HUD**
 - Rule-of-thirds grid and aspect frames (2.39:1, 16:9, 4:5, 1:1).
 - Live luminance histogram.
@@ -182,6 +192,7 @@ repo or the APK.
 | Astro | ✅ (no focus to infinity) | ✅ |
 | Clean HDMI | ✅ ⚠ | ✅ ⚠ |
 | Level line | — | ✅ |
+| Zebra / focus peaking / false colour | ✅ ⚠ | ⚠ (unknown) |
 
 ⚠ = the logic is tested; the body's behaviour still has to be confirmed on the camera. A gimbal (e.g. Zhiyun
 Weebill 3S) works through the camera's own interface; how it behaves while the app is open will be checked on the body.
