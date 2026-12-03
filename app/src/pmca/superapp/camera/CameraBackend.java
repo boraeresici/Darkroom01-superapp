@@ -26,6 +26,14 @@ public interface CameraBackend {
         void onHistogram(short[] y);
     }
 
+    interface MeterListener {
+        /**
+         * Metered exposure level in 1/3 EV, 0 = on target (ProgramLineRangeOverListener.onEVRange; in M it is the
+         * metered-manual deviation). Arrives on the UI thread. ⚠ sign and rate to verify on the body.
+         */
+        void onEv(int thirds);
+    }
+
     interface IntervalListener {
         void onStarted(boolean ok);
         void onStopped();
@@ -100,6 +108,21 @@ public interface CameraBackend {
 
     void setHistogramListener(HistogramListener l);
 
+    /** Holy Grail meter; null removes it. Returns false if the body has no such listener. */
+    boolean setMeterListener(MeterListener l);
+
+    /** Long-exposure noise reduction: TRUE / FALSE, or null when the body has none or it cannot be read. */
+    Boolean longExposureNr();
+
+    /** Sets long-exposure NR through {@link #write} (SessionGuard restores it). Returns false if refused. */
+    boolean setLongExposureNr(boolean on);
+
+    /** Current ISO; 0 = AUTO or unreadable. */
+    int getIso();
+
+    /** Writes a fixed ISO through {@link #write} (so SessionGuard restores it). Returns false if refused. */
+    boolean setIso(int iso);
+
     // ---------------------------------------------------------------- lens (Astro, 03 §4.3)
 
     /**
@@ -120,7 +143,30 @@ public interface CameraBackend {
 
     void stopBuiltinInterval();
 
+    // ---------------------------------------------------------------- live frames (zebra / peaking)
+
+    /**
+     * One JPEG frame of the live view (about 640 px wide), or null when none is ready. The exception
+     * to the UI-thread rule: called on the live-assist worker thread, and blocks until a frame arrives.
+     * Throws RuntimeException when the body refuses the preview sequence. ⚠ to verify on both bodies.
+     */
+    byte[] liveFrame();
+
+    /** Stops the preview sequence that liveFrame() started. Any thread; close() calls it too. */
+    void stopLiveFrames();
+
     // ---------------------------------------------------------------- debugging
+
+    /** Sink for the diagnostics dump. begin() reaches the card before the call it names (a crash leaves its name last). */
+    interface DumpOut {
+        void line(String s);
+        void begin(String s);
+        void end(String s);
+        void sync();
+    }
+
+    /** Read-only probe of the body's API into out (pmca-timelapse CapsDump, MIT). Never sets anything. */
+    void dumpCaps(DumpOut out);
 
     /** Key/value view of the last flatten() for the debug screen. */
     Map<String, String> debugParams();

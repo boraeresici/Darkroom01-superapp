@@ -32,7 +32,7 @@ public final class FakeBackend implements CameraBackend {
     private final Caps caps = new Caps();
     private final Random rnd = new Random(1);
     private HistogramListener histListener;
-    private boolean open;
+    private volatile boolean open;
     private int shots;
     private int focusPos = 50;
     private int shutterIndex = 18; // index into CameraMath.SHUTTER: 1/60
@@ -57,6 +57,9 @@ public final class FakeBackend implements CameraBackend {
         params.put("focus-mode", "auto");
         params.put(RecipeExtras.K_MIN_SHUTTER, String.valueOf(CameraMath.MIN_SHUTTER_RAW[18])); // 1/60
         params.put("drive-mode", "single");
+        params.put("storage-fmt", "jpeg");
+        params.put("iso-sensitivity", "100");
+        params.put("long-exposure-nr", "true"); // the body default
         for (String t : RecipeExtras.DEPTH_TYPES) params.put(RecipeExtras.depthKey(t), "0");
         params.put("pe-toy-camera-effect", "normal");
         params.put("pe-toy-camera-tuning", "0");
@@ -99,6 +102,7 @@ public final class FakeBackend implements CameraBackend {
         caps.extraValues.put("pe-posterization-effect", Arrays.asList("posterization-color", "posterization-mono"));
         caps.extraValues.put("pe-miniature-focus-area", Arrays.asList("auto", "upper", "hcenter", "lower", "right", "vcenter", "left"));
         caps.focusShift = true;
+        caps.focusShiftReported = true;
         caps.focusShiftStep = new Caps.Range(-7, 7);
         caps.expComp = new Caps.Range(-15, 15);
         caps.expCompStep = 1f / 3f;
@@ -125,6 +129,7 @@ public final class FakeBackend implements CameraBackend {
 
     public void close() {
         open = false;
+        meter = null;
         handler.removeCallbacksAndMessages(null);
         Log.i(TAG, "close shots=" + shots);
     }
@@ -141,6 +146,7 @@ public final class FakeBackend implements CameraBackend {
             touched.add(e.getKey());
         }
         Log.i(TAG, "write " + kv);
+        liveEvIndex = parseInt(params.get("exposure-compensation"));
         return kv.size();
     }
 
@@ -211,6 +217,70 @@ public final class FakeBackend implements CameraBackend {
 
     public void setHistogramListener(HistogramListener l) { histListener = l; }
 
+    // ---------------------------------------------------------------- Holy Grail: a fake sunset
+
+    private MeterListener meter;
+    private long meterT0;
+    private double sceneEv0;
+    /** Scene darkens this many EV per minute; ~5x a real sunset so the ramp is visible on a laptop. */
+    public double sunsetEvPerMin = 0.5;
+    private final Runnable meterTick = new Runnable() {
+        public void run() {
+            if (meter == null) return;
+            double minutes = (SystemClock.uptimeMillis() - meterT0) / 60000.0;
+            int thirds = (int) Math.round(3 * (sceneEv0 - sunsetEvPerMin * minutes + exposureStops()));
+            meter.onEv(thirds);
+            handler.postDelayed(this, 500);
+        }
+    };
+
+    /** log2(shutter s) + log2(ISO / 100): what the camera adds to the scene. */
+    private double exposureStops() {
+        int[] ss = getShutterSpeed();
+        double sec = ss[0] == CameraMath.BULB_NUM ? 30 : (double) ss[0] / ss[1];
+        int iso = getIso();
+        return Math.log(sec) / Math.log(2) + Math.log((iso > 0 ? iso : 100) / 100.0) / Math.log(2);
+    }
+
+    public boolean setMeterListener(MeterListener l) {
+        handler.removeCallbacks(meterTick);
+        meter = l;
+        if (l != null) {
+            meterT0 = SystemClock.uptimeMillis();
+            sceneEv0 = -exposureStops(); // starts on target
+            handler.post(meterTick);
+        }
+        return true;
+    }
+
+    public Boolean longExposureNr() { return Boolean.valueOf("true".equals(params.get("long-exposure-nr"))); }
+
+    public void dumpCaps(DumpOut out) {
+        out.line("== FakeBackend parameters");
+        for (Map.Entry<String, String> e : params.entrySet()) out.line(e.getKey() + "=" + e.getValue());
+        out.sync();
+    }
+
+    public boolean setLongExposureNr(boolean on) {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        m.put("long-exposure-nr", String.valueOf(on));
+        write(m);
+        Log.i(TAG, "long-exposure-nr -> " + on);
+        return true;
+    }
+
+    public int getIso() {
+        try { return Integer.parseInt(params.get("iso-sensitivity")); } catch (RuntimeException e) { return 0; }
+    }
+
+    public boolean setIso(int iso) {
+        Map<String, String> m = new LinkedHashMap<String, String>();
+        m.put("iso-sensitivity", String.valueOf(iso));
+        write(m);
+        Log.i(TAG, "iso -> " + iso);
+        return true;
+    }
+
     /** A 16 mm f/3.5 kit lens at the wide end (raw assumed mm). */
     public int focalLengthRaw() { return 16; }
 
@@ -261,5 +331,73 @@ public final class FakeBackend implements CameraBackend {
                 handler.postDelayed(this, 200);
             }
         });
+    }
+
+    // ---------------------------------------------------------------- live frames
+
+    private byte[] liveJpeg;
+    private int liveEv = Integer.MIN_VALUE;
+    /** Copy of exposure-compensation for the live-frame thread (params is UI-thread only). */
+    private volatile int liveEvIndex;
+
+    /**
+     * A synthetic 640×427 JPEG (bright sky and sun for zebra, a sharp checkerboard and a soft blob for
+     * peaking), brightened by the exposure compensation; about 6 frames per second like the a6000.
+     */
+    public byte[] liveFrame() {
+        if (!open) return null;
+        try { Thread.sleep(160); } catch (InterruptedException ignored) {}
+        int ev = liveEvIndex;
+        synchronized (this) {
+            if (liveJpeg == null || ev != liveEv) {
+                liveJpeg = renderLive(ev);
+                liveEv = ev;
+            }
+            return liveJpeg;
+        }
+    }
+
+    public void stopLiveFrames() { Log.i(TAG, "stopLiveFrames"); }
+
+    private static int parseInt(String v) {
+        try { return v == null ? 0 : Integer.parseInt(v); } catch (NumberFormatException e) { return 0; }
+    }
+
+    private static byte[] renderLive(int ev) {
+        int w = 640, h = 427;
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        android.graphics.Paint p = new android.graphics.Paint();
+        float gain = (float) Math.pow(2, ev / 3.0);
+        p.setShader(new android.graphics.LinearGradient(0, 0, 0, h * 0.6f, scale(0xFF8FC0F0, gain), scale(0xFFF3E6C4, gain),
+                android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h * 0.6f, p);
+        p.setShader(new android.graphics.LinearGradient(0, h * 0.6f, 0, h, scale(0xFF3F7F3A, gain), scale(0xFF0E1A0C, gain),
+                android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, h * 0.6f, w, h, p);
+        p.setShader(null);
+        p.setColor(0xFFFFFFFF);
+        c.drawCircle(w * 0.8f, h * 0.2f, h * 0.08f, p);
+        int sq = 12, x0 = (int) (w * 0.38f), y0 = (int) (h * 0.4f);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 10; x++) {
+                p.setColor(((x + y) & 1) == 0 ? scale(0xFFE0E0E0, gain) : 0xFF202020);
+                c.drawRect(x0 + x * sq, y0 + y * sq, x0 + (x + 1) * sq, y0 + (y + 1) * sq, p);
+            }
+        }
+        p.setShader(new android.graphics.RadialGradient(w * 0.18f, h * 0.55f, h * 0.15f,
+                scale(0xFFC08060, gain), 0x00C08060, android.graphics.Shader.TileMode.CLAMP));
+        c.drawCircle(w * 0.18f, h * 0.55f, h * 0.15f, p);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(40000);
+        b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, out);
+        b.recycle();
+        return out.toByteArray();
+    }
+
+    private static int scale(int argb, float g) {
+        int r = Math.min(255, Math.round(((argb >> 16) & 0xFF) * g));
+        int gg = Math.min(255, Math.round(((argb >> 8) & 0xFF) * g));
+        int bb = Math.min(255, Math.round((argb & 0xFF) * g));
+        return (argb & 0xFF000000) | (r << 16) | (gg << 8) | bb;
     }
 }

@@ -1,6 +1,6 @@
-# Super App (a6000 + a6500, tek APK)
+# Darkroom Super App (a6000 + a6500, tek APK)
 
-Mimari ve kararlar: `../00_on_kontrol.md` §3. Atıflar: `NOTICE.md`.
+Mimari ve kararlar: `../prd/00_on_kontrol.md` §3 (yerel). Atıflar: `NOTICE.md`.
 
 ## Derleme ve test
 
@@ -31,7 +31,7 @@ Bu dosyayı saklayın.
 | `src/pmca/superapp/modes/` | Recipe (+ pozlama telafisi, renk derinliği, efekt alt ayarları), Profiller, Interval, Focus stack, Bracket, Bulb, Temiz HDMI sayfası |
 | `src/pmca/superapp/platform/` | Sony çalışma ortamı tespiti (sınıf varlığıyla, `Build.MODEL` değil), launcher yayınları, çıkış, `DisplayControl` (`SonyDisplay` / `FakeDisplay`) |
 | `tools/lut_fit.py` | LUT (.cube / HaldCLUT) → tarif ayarları. Sadece laptop; LUT dosyaları APK'ya girmez |
-| `../rea-datas/sdk/compat/src` | `ScalarCompat` (a6500'e özgü çağrılar). Derlemeye kaynak olarak girer |
+| `../rea-datas/sdk/compat/src` | `ScalarCompat` (a6500'e özgü çağrılar). Derlemeye kaynak olarak girer; `rea-datas/` repoda değil, yerelde olmalı |
 | `test/` | JVM testleri (`CoreTests`, `ModeTests`) |
 
 ## Çalışma kuralları (kodda uygulanıyor)
@@ -115,12 +115,12 @@ yapamadığı etkileri listeler: split tone, siyahın kalkması, beyazın bastı
 
 ## Kameraya kurulum
 
-a6000: `pmca-console install -f build/superapp.apk`. a6500: 00_on_kontrol.md §4.
+a6000: `pmca-console install -f build/superapp.apk`. a6500: `prd/00_on_kontrol.md` §4.
 
 ## ⚠ Cihazda doğrulanacaklar
 
 1. **Bulb:** BULB'da `burstableTakePicture()` deklanşörü tutuyor, `cancelTakePicture()` bırakıyor mu?
-   (`startDirectShutter` bulb **değil**; bkz. 00_on_kontrol.md §1.)
+   (`startDirectShutter` bulb **değil**; bkz. `prd/00_on_kontrol.md` §1.)
 2. **a6500 dahili interval:** `setIntervalRecTime` + `setIntervalRecMode(true)` + `startIntervalRec` sırası
    ve `IntervalRecListener` callback'i.
 3. **`adjustShutterSpeed(+n)`** enstantaneyi uzatıyor mu? (Enstantane bracket'te işaret buna bağlı.)
@@ -145,3 +145,6 @@ a6000: `pmca-console install -f build/superapp.apk`. a6500: 00_on_kontrol.md §4
 14. **Diyafram:** `getAperture()` ×100 mü (f/3.5 → 350)?
 15. **Sonsuza odakla:** `shiftFocusPosition(+)` uzak yöne mi gidiyor, lens sonunda `false` dönüyor mu, süre makul mü?
 16. **Su terazisi (a6500):** roll değerinin birimi ve işareti (`HudView.ROLL_UNITS_PER_DEGREE`), güncelleme sıklığı.
+17. **Canlı kare (zebra / peaking / false color):** `CameraSequence.startPreviewSequence` JPEG kare veriyor mu
+    (a6000 üç kaynakta evet, a6500 bilinmiyor)? Önizleme dizisi açıkken gövdenin kendi deklanşörü çalışıyor mu
+    (uygulama S1'de durduruyor)? Maske hizası, kare süresi, `LiveAnalysis.PEAK_THRESHOLD` eşikleri. (UAT §16)

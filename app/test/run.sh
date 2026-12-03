@@ -15,11 +15,15 @@ S="$APP/src/pmca/superapp"
   "$S"/core/*.java "$S/camera/Caps.java" "$S/camera/CameraMath.java" "$S/camera/CameraBackend.java" \
   "$S/ui/Menu.java" "$S/ui/Navigator.java" "$S/ui/CleanHdmi.java" "$S/ui/ScreenSaver.java" "$S/platform/DisplayControl.java" "$S/ui/KeyMap.java" "$S/ui/Strings.java" \
   "$S/modes/Host.java" "$S/modes/RecipeMode.java" "$S/modes/ProfilesMode.java" \
-  "$S/modes/SequenceModes.java" "$S/modes/Steps.java" "$S/modes/AstroMode.java" \
+  "$S/modes/SequenceModes.java" "$S/modes/Steps.java" "$S/modes/AstroMode.java" "$S/modes/ShotGuard.java" "$S/modes/HolyGrail.java" "$S/modes/IntervalLog.java" \
   $(find "$APP/test/src" -name '*.java')
 echo "== CoreTests"
 "$JDK_BIN/java" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.CoreTests
 echo "== ModeTests"
 "$JDK_BIN/java" -cp "$OUT:$ANDROID_JAR" pmca.superapp.modes.ModeTests
+echo "== Ported reference tests (pmca-timelapse, org.junit shim)"
+"$JDK_BIN/java" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.JUnitRunner \
+  pmca.superapp.core.ExposureRampTest pmca.superapp.core.RampControllerTest \
+  pmca.superapp.core.LenrGuardTest pmca.superapp.core.StartTimeTest pmca.superapp.core.WallClockTest pmca.superapp.core.ShotLogCsvTest pmca.superapp.core.CapsFormatTest pmca.superapp.core.LiveAnalysisTest
 echo "== lut_fit selftest"
 python3 -I "$APP/tools/lut_fit.py" --selftest

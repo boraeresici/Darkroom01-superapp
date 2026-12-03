@@ -28,6 +28,7 @@ import pmca.superapp.ui.CleanHdmi;
 import pmca.superapp.ui.FakePreviewView;
 import pmca.superapp.ui.HudView;
 import pmca.superapp.ui.KeyMap;
+import pmca.superapp.ui.LiveAssist;
 import pmca.superapp.ui.Menu;
 import pmca.superapp.ui.MenuView;
 import pmca.superapp.ui.Navigator;
@@ -76,6 +77,14 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     private View dimView;
     private boolean rollSupported;
     private Integer lastRoll;
+    private LiveAssist assist;
+    /** How long a shutter key keeps the live assist (and its preview sequence) paused. */
+    private static final long SHUTTER_PAUSE_MS = 3000;
+    /** Longest wait for the live-assist worker to stop its preview sequence before the camera shoots or closes. */
+    private static final long ASSIST_STOP_WAIT_MS = 1500;
+    private final Runnable resumeAfterShutter = new Runnable() {
+        public void run() { if (assist != null) assist.setPaused(LiveAssist.PAUSE_SHUTTER, false); }
+    };
 
     // ---------------------------------------------------------------- lifecycle
 
@@ -111,6 +120,19 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         hud.level = prefs.getBoolean("level", true);
         Theme.setRed(prefs.getBoolean("red", false));
         root.addView(hud, full);
+        assist = new LiveAssist(new LiveAssist.Sink() {
+            public void onMask(final android.graphics.Bitmap m) {
+                handler.post(new Runnable() { public void run() { hud.setLiveMask(m); } });
+            }
+            public void onFailed(final String why) {
+                handler.post(new Runnable() { public void run() { toast("Canlı kare alınamadı, zebra/peaking kapalı: " + why); } });
+            }
+        });
+        assist.zebraIdx = prefs.getInt("zebra", 0);
+        assist.peakIdx = prefs.getInt("peak", 0);
+        assist.peakColorIdx = prefs.getInt("peakColor", 0);
+        assist.falseColor = prefs.getBoolean("falseColor", false);
+        assist.applySettings();
         menu = new MenuView(this);
         root.addView(menu, full);
         // FakeBackend only: stands in for the panel being switched off.
@@ -150,6 +172,10 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         cam.setLensListener(new Runnable() { public void run() { refresh(); } });
         nav.reset(Modes.root(this));
         nav.setVisible(true);
+        assist.setPaused(LiveAssist.PAUSE_MENU, true);
+        assist.setPaused(LiveAssist.PAUSE_SEQUENCE, false);
+        assist.setPaused(LiveAssist.PAUSE_SHUTTER, false);
+        assist.attach(cam);
         updateStatus();
         updateFakePreview();
         startDisplay();
@@ -177,7 +203,10 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         });
         if (!rollSupported) hud.setRoll(null);
         clean = new CleanHdmi(new CleanHdmi.Ui() {
-            public void setHudVisible(boolean v) { hud.setVisibility(v && hudVisible ? View.VISIBLE : View.INVISIBLE); }
+            public void setHudVisible(boolean v) {
+                hud.setVisibility(v && hudVisible ? View.VISIBLE : View.INVISIBLE);
+                assist.setPaused(LiveAssist.PAUSE_HIDDEN, !(v && hudVisible));
+            }
             public void setMenuVisible(boolean v) { nav.setVisible(v); refresh(); }
             public void setToastsEnabled(boolean v) { menu.setToastsEnabled(v); }
             public void setAutoPowerOff(boolean enabled) { Platform.setAutoPowerOff(SuperActivity.this, enabled); }
@@ -213,7 +242,10 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     /** Idempotent: safe from onPause and from the exit item. */
     private void shutdownCamera() {
         if (cam == null) return;
+        handler.removeCallbacks(resumeAfterShutter);
+        assist.shutdown(ASSIST_STOP_WAIT_MS); // stops the preview sequence before anything else
         if (seq.isRunning()) seq.stop();
+        card.close(); // after the sequence's cleanup queued its last rows
         stopDisplay();
         try {
             int n = guard.end(writer(), keepOnExit());
@@ -258,12 +290,21 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         KeyMap.Action a = keys.map(event);
         if (a == null) {
+            if (event.getRepeatCount() == 0) Log.i(TAG, keys.noteUnknown(event.getScanCode(), keyCode));
             if (keyCode == KeyEvent.KEYCODE_BACK && !Platform.isSony()) { handle(KeyMap.Action.MENU); return true; }
             return super.onKeyDown(keyCode, event);
         }
         Log.d(TAG, "key " + a + " scan=" + event.getScanCode() + " code=" + keyCode);
-        // Shutter keys belong to the body (direct shutter) unless a sequence is running.
-        if ((a == KeyMap.Action.S1 || a == KeyMap.Action.S2) && !seq.isRunning()) return super.onKeyDown(keyCode, event);
+        // Shutter keys belong to the body (direct shutter) unless a sequence is running. The live assist
+        // steps aside first: its preview sequence is stopped while the body focuses and shoots (⚠ timing).
+        if ((a == KeyMap.Action.S1 || a == KeyMap.Action.S2) && !seq.isRunning()) {
+            if (assist != null) {
+                assist.setPaused(LiveAssist.PAUSE_SHUTTER, true);
+                handler.removeCallbacks(resumeAfterShutter);
+                handler.postDelayed(resumeAfterShutter, SHUTTER_PAUSE_MS);
+            }
+            return super.onKeyDown(keyCode, event);
+        }
         if (event.getRepeatCount() > 0 && !isRepeatable(a)) return true;
         handle(a);
         return true;
@@ -296,7 +337,11 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
             case SIM_HDMI: if (display instanceof FakeDisplay) ((FakeDisplay) display).toggleHdmi(); return;
             case C1: hud.grid = !hud.grid; savePrefs(); hud.invalidate(); return;
             case C2: hud.frame = (hud.frame + 1) % HudView.FRAMES.length; savePrefs(); hud.invalidate(); toast("Çerçeve: " + HudView.FRAMES[hud.frame]); return;
-            case DISP: hudVisible = !hudVisible; hud.setVisibility(hudVisible ? View.VISIBLE : View.INVISIBLE); return;
+            case DISP:
+                hudVisible = !hudVisible;
+                hud.setVisibility(hudVisible ? View.VISIBLE : View.INVISIBLE);
+                assist.setPaused(LiveAssist.PAUSE_HIDDEN, !hudVisible);
+                return;
             case EXIT: exitApp(); return;
             default: break;
         }
@@ -332,6 +377,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     public void pop() { nav.pop(); }
 
     public void refresh() {
+        if (assist != null) assist.setPaused(LiveAssist.PAUSE_MENU, nav.isVisible());
         menu.invalidate();
         updateStatus();
     }
@@ -343,6 +389,8 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
 
     public void run(String title, Sequencer.Program program, long stepTimeoutMs, boolean dimScreen) {
         final String t = title;
+        assist.setPaused(LiveAssist.PAUSE_SEQUENCE, true);
+        if (!assist.awaitStopped(ASSIST_STOP_WAIT_MS)) Log.w(TAG, "live assist did not stop before the sequence");
         setMenuVisible(false);
         try { cam.setDirectShutter(false); } catch (RuntimeException e) { Log.w(TAG, "directShutter off: " + e); }
         Platform.setAutoPowerOff(this, false);
@@ -361,6 +409,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
                 Platform.setAutoPowerOff(SuperActivity.this, true);
                 toast(t + ": " + message);
                 setMenuVisible(true);
+                assist.setPaused(LiveAssist.PAUSE_SEQUENCE, false);
             }
         });
         if (dimScreen && saver != null && seq.isRunning()) saver.start();
@@ -377,6 +426,56 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
 
     public boolean hdmiConnected() { return display != null && display.hdmiConnected(); }
 
+    private final pmca.superapp.platform.CardWriter card = new pmca.superapp.platform.CardWriter();
+
+    public pmca.superapp.core.WallTime wallNow() { return Platform.wallClock().now(); }
+
+    public long uptimeMs() { return clock.now(); }
+
+    public void appendCard(String relPath, String firstLineIfNew, String text) { card.append(relPath, firstLineIfNew, text); }
+
+    /**
+     * DARKROOM/CAPS-<MODEL>.TXT for the device session: our view (Caps, keys, clock, quirks) first,
+     * then the read-only Sony API probe. Runs on the UI thread on purpose: written as it goes.
+     */
+    public void dumpDiagnostics() {
+        if (cam == null || seq.isRunning()) return;
+        pmca.superapp.camera.Caps c = cam.caps();
+        pmca.superapp.platform.DumpFile f = new pmca.superapp.platform.DumpFile(
+                "DARKROOM/" + pmca.superapp.core.CapsFormat.capsFileName(c.bodyName), true);
+        pmca.superapp.core.WallTime wall = wallNow();
+        f.line("# " + Strings.APP + " " + Modes.appVersion(this) + " diagnostics");
+        f.line("# wall=" + wall.format("yyyy-MM-dd HH:mm:ss") + " clock=" + wall.source + " utc_offset_min=" + wall.utcOffsetMinutes());
+        f.line("Build.MODEL = " + android.os.Build.MODEL + ", DEVICE = " + android.os.Build.DEVICE
+                + ", RELEASE = " + android.os.Build.VERSION.RELEASE + ", SDK = " + android.os.Build.VERSION.SDK_INT
+                + ", INCREMENTAL = " + android.os.Build.VERSION.INCREMENTAL);
+        f.line("");
+        f.line("== Darkroom view");
+        f.line("caps: " + c.summary());
+        f.line("focusShift allowed=" + c.focusShift + " bodyReports=" + c.focusShiftReported + " step=" + c.focusShiftStep
+                + " focus-drive-supported=" + c.focusDriveParam + " max-focus-drive-speed=" + c.maxFocusDriveSpeedParam);
+        f.line("expComp=" + c.expComp + " step=" + c.expCompStep + " bulb=" + c.bulb + " builtinInterval=" + c.builtinInterval
+                + " " + c.builtinIntervalMs + " autoShutterLowLimit=" + c.autoShutterLowLimit + " pictureWidthPx=" + c.pictureWidthPx);
+        f.line("colorModes=" + c.colorModes);
+        f.line("pictureEffects=" + c.pictureEffects);
+        f.line("whiteBalances=" + c.whiteBalances + " droModes=" + c.droModes);
+        f.line("extraRanges=" + c.extraRanges + " extraValues=" + c.extraValues);
+        f.line("iso=" + cam.getIso() + " longExposureNr=" + cam.longExposureNr() + " shutter="
+                + pmca.superapp.camera.CameraMath.formatShutter(cam.getShutterSpeed()) + " focalRaw=" + cam.focalLengthRaw()
+                + " apertureX100=" + cam.apertureX100() + " inhibition=" + cam.inhibition());
+        f.line("rawOnlyRisk=" + pmca.superapp.core.BodyQuirks.rawOnlyRisk(c.bodyName, c.sdk,
+                cam.debugParams().get(pmca.superapp.core.BodyQuirks.STORAGE_FMT)));
+        f.line("keys: mapped=" + keys.mappedScanCodes() + " iso=" + keys.isoScanCode() + " unknown=" + keys.unknownSummary());
+        f.line("liveAssist: " + assist.status());
+        f.line("roll: supported=" + rollSupported + " last=" + lastRoll + " display=" + (display == null ? "?" : display.activeDevice()));
+        f.sync();
+        cam.dumpCaps(f);
+        f.line("");
+        f.line("== end");
+        f.sync();
+        toast(f.error() == null ? "Kaydedildi: " + f.path() : "Yazılamadı: " + f.error().getMessage());
+    }
+
     public boolean keepOnExit() { return prefs.getBoolean("keep", false); }
 
     public void setKeepOnExit(boolean keep) { prefs.edit().putBoolean("keep", keep).commit(); }
@@ -387,10 +486,14 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
 
     public KeyMap keyMap() { return keys; }
 
+    public LiveAssist liveAssist() { return assist; }
+
     public void savePrefs() {
         prefs.edit().putBoolean("grid", hud.grid).putInt("frame", hud.frame)
                 .putBoolean("hist", hud.histogram).putBoolean("red", Theme.isRed())
-                .putBoolean("level", hud.level).commit();
+                .putBoolean("level", hud.level)
+                .putInt("zebra", assist.zebraIdx).putInt("peak", assist.peakIdx)
+                .putInt("peakColor", assist.peakColorIdx).putBoolean("falseColor", assist.falseColor).commit();
     }
 
     public boolean rollSupported() { return rollSupported; }

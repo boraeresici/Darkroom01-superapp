@@ -14,6 +14,7 @@ import pmca.superapp.ui.CleanHdmi;
 import pmca.superapp.ui.KeyMap.Action;
 import pmca.superapp.ui.Menu;
 import pmca.superapp.ui.Navigator;
+import pmca.superapp.ui.Strings;
 
 import java.io.File;
 import java.lang.reflect.Method;
@@ -109,8 +110,10 @@ public final class ModeTests {
         public void applyRecipe(Recipe r) { write(r.toMap()); }
         public void takePicture(final ShotCallback cb) {
             log.add("shot t=" + clk.now() + " ev=" + p.get("exposure-compensation") + " ss=" + CameraMath.formatShutter(getShutterSpeed()) + " f=" + focus);
-            clk.post(new Runnable() { public void run() { cb.onShot(true); } }, 300);
+            inFlight = true;
+            clk.post(new Runnable() { public void run() { inFlight = false; cb.onShot(true); } }, 300);
         }
+        boolean inFlight;
         public void bulbStart(ShotCallback cb) { held = true; bulbCb = cb; bulbStartedAt = clk.now(); }
         public void bulbStop() {
             if (!held) return;
@@ -133,6 +136,44 @@ public final class ModeTests {
         public void startBuiltinInterval(int ms, IntervalListener l) { builtinRunning = true; log.add("builtin start " + ms); l.onStarted(true); }
         public void stopBuiltinInterval() { if (builtinRunning) log.add("builtin stop t=" + clk.now()); builtinRunning = false; }
         public Map<String, String> debugParams() { return p; }
+        public void dumpCaps(DumpOut out) { out.line("mem"); }
+        public byte[] liveFrame() { return null; }
+        public void stopLiveFrames() {}
+        // Holy Grail: a scene that darkens sunsetEvPerMin per (virtual) minute; meter every 500 ms
+        MeterListener meter;
+        boolean meterSupported = true;
+        double sunsetEvPerMin = 1.0, scene0;
+        long meterT0;
+        int iso = 100;
+        final List<String> isoWrites = new ArrayList<String>();
+        double exposureStops() {
+            int[] ss = getShutterSpeed();
+            double sec = (double) ss[0] / ss[1];
+            return Math.log(sec) / Math.log(2) + Math.log(iso / 100.0) / Math.log(2);
+        }
+        int meterThirds() {
+            return (int) Math.round(3 * (scene0 - sunsetEvPerMin * (clk.now() - meterT0) / 60000.0 + exposureStops()));
+        }
+        public boolean setMeterListener(MeterListener l) {
+            if (!meterSupported) return false;
+            meter = l;
+            if (l != null) {
+                meterT0 = clk.now();
+                scene0 = -exposureStops();
+                clk.post(new Runnable() { public void run() {
+                    if (meter == null) return;
+                    meter.onEv(meterThirds());
+                    clk.post(this, 500);
+                } }, 0);
+            }
+            return true;
+        }
+        public int getIso() { return iso; }
+        Boolean lenr;           // null = body has no LENR (the default for older tests)
+        final List<String> lenrWrites = new ArrayList<String>();
+        public Boolean longExposureNr() { return lenr; }
+        public boolean setLongExposureNr(boolean on) { lenr = on; lenrWrites.add(on + "@" + clk.now()); touched.add("long-exposure-nr"); return true; }
+        public boolean setIso(int v) { iso = v; isoWrites.add(v + "@" + CameraMath.formatShutter(getShutterSpeed())); p.put("iso-sensitivity", String.valueOf(v)); touched.add("iso-sensitivity"); return true; }
         int focalRaw = 16, apX100 = 280;
         public int focalLengthRaw() { return focalRaw; }
         public void setLensListener(Runnable r) {}
@@ -179,6 +220,19 @@ public final class ModeTests {
                 public void onProgress(int i, int t, String l) {}
                 public void onFinished(boolean ok, String m) { finished = (ok ? "ok: " : "fail: ") + m; }
             });
+        }
+        // 2026-12-03 18:00:00 local (UTC+3) at virtual time 0
+        long wallEpoch0 = 1796310000000L;
+        int wallOffset = 3 * 3600000;
+        public pmca.superapp.core.WallTime wallNow() {
+            return new pmca.superapp.core.WallTime(wallEpoch0 + clk.now(), wallOffset, pmca.superapp.core.WallTime.SOURCE_CAMERA);
+        }
+        public long uptimeMs() { return clk.now(); }
+        final List<String> card = new ArrayList<String>();
+        boolean shotInFlightAtWrite;
+        public void appendCard(String rel, String first, String text) {
+            card.add(rel + "|" + first + "|" + text);
+            if (cam.inFlight) shotInFlightAtWrite = true;
         }
         public boolean keepOnExit() { return keep; }
         public void setKeepOnExit(boolean k) { keep = k; }
@@ -228,6 +282,8 @@ public final class ModeTests {
         SequenceModes.brCount = 0; SequenceModes.brStep = 2; SequenceModes.brShutter = false;
         SequenceModes.buDur = 4; SequenceModes.buRepeat = 0; SequenceModes.buGap = 1;
         SequenceModes.dimScreen = false;
+        SequenceModes.ivAtMin = -1; SequenceModes.ivLenrOff = true; SequenceModes.ivCsv = false;
+        SequenceModes.ivHolyGrail = false; SequenceModes.ivHgMaxIso = pmca.superapp.core.ExposureRamp.DEFAULT_MAX_ISO_INDEX;
         AstroMode.focalIdx = 0; AstroMode.fIdx = 0; AstroMode.npfRule = true;
     }
 
@@ -631,5 +687,207 @@ public final class ModeTests {
         ok(h.cam.held, "holding");
         h.seq.stop();
         ok(!h.cam.held, "released on stop");
+    }
+
+    // ---------------------------------------------------------------- tests: P0 guards (06 §1)
+
+    static TestHost rawOnlyA6000() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.caps.bodyName = "ILCE-6000";
+        h.cam.caps.sdk = 10;
+        h.cam.p.put("storage-fmt", "raw");
+        SequenceModes.ivInterval = 1; SequenceModes.ivCount = 1; // 2 s, 5 frames
+        h.select("Interval / time-lapse");
+        h.keys(Action.ENTER);
+        h.select("Başlat");
+        h.keys(Action.ENTER);
+        return h;
+    }
+
+    static void testRawOnlyGuardAsksFirst() throws Exception {
+        TestHost h = rawOnlyA6000();
+        eq(ShotGuard.TITLE, h.nav.top().title, "asks before shooting");
+        eq(ShotGuard.SWITCH, h.nav.top().selected().label, "cursor on the safe choice");
+        h.clk.runFor(30000);
+        eq(0, h.cam.log.size(), "no shot while asking");
+        eq("raw", h.cam.p.get("storage-fmt"), "quality not changed silently");
+    }
+
+    static void testRawOnlyGuardSwitchesThenRuns() throws Exception {
+        TestHost h = rawOnlyA6000();
+        h.keys(Action.ENTER);
+        eq("rawjpeg", h.cam.p.get("storage-fmt"), "switched to RAW+JPEG");
+        ok(h.cam.touched.contains("storage-fmt"), "touched, so SessionGuard restores it on exit");
+        eq(Strings.INTERVAL, h.nav.top().title, "question page closed");
+        h.clk.runFor(60000);
+        eq(5, h.cam.log.size(), "then shoots " + h.cam.log);
+    }
+
+    static void testRawOnlyGuardCancel() throws Exception {
+        TestHost h = rawOnlyA6000();
+        h.select(ShotGuard.CANCEL);
+        h.keys(Action.ENTER);
+        h.clk.runFor(60000);
+        eq(0, h.cam.log.size(), "cancelled");
+        eq("raw", h.cam.p.get("storage-fmt"), "untouched");
+        ok(!h.cam.touched.contains("storage-fmt"), "nothing to restore");
+    }
+
+    static void testRawOnlyGuardAnyway() throws Exception {
+        TestHost h = rawOnlyA6000();
+        h.select(ShotGuard.ANYWAY);
+        h.keys(Action.ENTER);
+        h.clk.runFor(60000);
+        eq(5, h.cam.log.size(), "user chose to shoot");
+        eq("raw", h.cam.p.get("storage-fmt"), "quality kept");
+    }
+
+    static void testRawOnlyNoQuestionOnA6500OrJpeg() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.caps.bodyName = "ILCE-6500"; h.cam.caps.sdk = 16;
+        h.cam.p.put("storage-fmt", "raw");
+        SequenceModes.ivInterval = 1; SequenceModes.ivCount = 1;
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(60000);
+        eq(5, h.cam.log.size(), "a6500 shoots directly");
+        TestHost j = new TestHost();
+        j.cam.caps.bodyName = "ILCE-6000"; j.cam.caps.sdk = 10;
+        j.cam.p.put("storage-fmt", "rawjpeg");
+        SequenceModes.startInterval(j, j.cam.caps);
+        j.clk.runFor(60000);
+        eq(5, j.cam.log.size(), "a6000 RAW+JPEG shoots directly");
+    }
+
+    // ---------------------------------------------------------------- Holy Grail (pmca-timelapse ramp)
+
+    static void testHolyGrailSunsetLengthensShutterThenIso() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.shutterIdx = 18;         // 1/60
+        h.cam.sunsetEvPerMin = 0.15;   // a real sunset: ~1 EV in 5-10 min
+        SequenceModes.ivHolyGrail = true;
+        SequenceModes.ivInterval = 6;  // 10 s: shutter may grow to 5 s (half the interval)
+        SequenceModes.ivCount = 0;     // endless
+        h.select("Interval / time-lapse");
+        h.keys(Action.ENTER);
+        h.select("Başlat");
+        h.keys(Action.ENTER);
+        h.clk.runFor(120 * 60000);     // 2 h: 18 EV darker, more than shutter (8.2 EV) + ISO (5 EV) can follow
+        h.seq.stop();
+        ok(h.cam.meter == null, "meter listener removed on stop");
+        double sec = (double) h.cam.getShutterSpeed()[0] / h.cam.getShutterSpeed()[1];
+        eq("5\"", CameraMath.formatShutter(h.cam.getShutterSpeed()), "shutter ramped up to half the 10 s interval");
+        eq(3200, h.cam.iso, "then ISO up to the default cap");
+        for (String w : h.cam.isoWrites) ok(w.endsWith("@5\""), "ISO only after the shutter hit its limit: " + h.cam.isoWrites);
+        ok(h.cam.log.size() >= 700, "kept shooting every 10 s: " + h.cam.log.size());
+        ok(h.cam.touched.contains("iso-sensitivity"), "ISO written through write path (restored on exit)");
+    }
+
+    static void testHolyGrailOffChangesNothing() throws Exception {
+        TestHost h = new TestHost();
+        SequenceModes.ivInterval = 6; SequenceModes.ivCount = 1;
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(5 * 60000);
+        ok(h.cam.meter == null, "no meter without Holy Grail");
+        eq(18, h.cam.shutterIdx, "shutter untouched");
+        eq(5, h.cam.log.size(), "5 shots");
+    }
+
+    static void testHolyGrailWithoutMeterStillShoots() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.meterSupported = false;
+        SequenceModes.ivHolyGrail = true;
+        SequenceModes.ivInterval = 6; SequenceModes.ivCount = 1;
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(5 * 60000);
+        eq(5, h.cam.log.size(), "shots continue");
+        eq(18, h.cam.shutterIdx, "no ramp without a meter");
+        ok(h.cam.log.get(0).length() > 0, "ok");
+    }
+
+    // ---------------------------------------------------------------- start time, LENR, LOG.CSV (pmca-timelapse)
+
+    static void testIntervalStartsAtWallClockTime() throws Exception {
+        TestHost h = new TestHost();                 // camera clock 18:00:00
+        SequenceModes.ivAtMin = 18 * 60 + 30;        // start 18:30
+        SequenceModes.ivInterval = 1; SequenceModes.ivCount = 1; // 2 s, 5 frames
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(29 * 60000);
+        eq(0, h.cam.log.size(), "nothing before 18:30");
+        h.clk.runFor(2 * 60000);
+        eq(5, h.cam.log.size(), "5 shots after 18:30");
+        ok(h.cam.log.get(0).startsWith("shot t=1800000 "), "first exactly at 18:30: " + h.cam.log.get(0));
+    }
+
+    static void testStartTimeItemPicksNextFiveMinutes() throws Exception {
+        TestHost h = new TestHost();                 // 18:00:00
+        h.select("Interval / time-lapse");
+        h.keys(Action.ENTER);
+        h.select("Başlangıç saati");
+        h.keys(Action.ENTER);
+        eq("18:10", h.nav.top().selected().value(), "next 5-min mark at least 5 min away");
+        h.keys(Action.RIGHT, Action.RIGHT);
+        eq("18:20", h.nav.top().selected().value(), "5-min steps");
+        h.keys(Action.ENTER);
+        eq(Strings.OFF, h.nav.top().selected().value(), "ENTER turns it off");
+    }
+
+    static void testLenrTurnedOffForTheRunAndRestored() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.lenr = Boolean.TRUE;
+        h.cam.shutterIdx = 39;                       // 2"
+        SequenceModes.ivInterval = 1; SequenceModes.ivCount = 1; // 2 s, 5 frames
+        SequenceModes.startInterval(h, h.cam.caps);
+        ok(Boolean.FALSE.equals(h.cam.lenr), "off while running");
+        h.clk.runFor(60000);
+        eq(5, h.cam.log.size(), "all frames");
+        ok(Boolean.TRUE.equals(h.cam.lenr), "restored after the run: " + h.cam.lenrWrites);
+        ok(h.toasts.toString().contains("NR"), "user told: " + h.toasts);
+    }
+
+    static void testLenrLeftOnRaisesTheInterval() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.lenr = Boolean.TRUE;
+        h.cam.shutterIdx = 39;                       // 2": needs 2 x 2 s + 1 s = 5 s
+        SequenceModes.ivLenrOff = false;
+        SequenceModes.ivInterval = 1; SequenceModes.ivCount = 1;
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(60000);
+        eq(0, h.cam.lenrWrites.size(), "LENR untouched");
+        ok(h.cam.log.get(1).startsWith("shot t=5000 "), "interval raised to 5 s: " + h.cam.log);
+    }
+
+    static void testLenrIgnoredForShortShutter() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.lenr = Boolean.TRUE;                   // 1/60: NR never applies
+        SequenceModes.ivInterval = 1; SequenceModes.ivCount = 1;
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(60000);
+        eq(0, h.cam.lenrWrites.size(), "no change for a short shutter");
+    }
+
+    static void testCsvLogWrittenBetweenShots() throws Exception {
+        TestHost h = new TestHost();
+        SequenceModes.ivCsv = true;
+        SequenceModes.ivInterval = 1; SequenceModes.ivCount = 1; // 5 frames
+        SequenceModes.startInterval(h, h.cam.caps);
+        h.clk.runFor(60000);
+        ok(!h.card.isEmpty(), "written");
+        ok(!h.shotInFlightAtWrite, "never while a capture is in flight");
+        StringBuilder all = new StringBuilder();
+        for (String c : h.card) {
+            ok(c.startsWith("DARKROOM/LOG.CSV|run_id,slot,"), "file + column header for a new file: " + c);
+            all.append(c.substring(c.indexOf('|', c.indexOf('|') + 1) + 1));
+        }
+        String text = all.toString();
+        ok(text.startsWith("# run_id=20261203-180000\n"), "run header with camera-clock run id: " + text);
+        ok(text.contains("# lenr=off\n"), "lenr state");
+        int fire = 0, done = 0;
+        for (String line : text.split("\n")) {
+            if (line.contains(",FIRE,")) fire++;
+            if (line.contains(",SLOT_DONE,")) done++;
+        }
+        eq(5, fire, "FIRE rows");
+        eq(5, done, "SLOT_DONE rows");
+        ok(text.contains("20261203-180000,4,8000,8000,,FIRE,,1/60,100,,,,"), "row format: " + text);
     }
 }

@@ -16,3 +16,5 @@ app/tools/lut_results/*.png
 .DS_Store
 __pycache__/
 *.pyc
+/prd/
+/rea-datas/

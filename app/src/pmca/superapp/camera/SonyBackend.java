@@ -9,6 +9,7 @@ import android.view.SurfaceHolder;
 import com.sony.scalar.hardware.CameraEx;
 
 import pmca.compat.ScalarCompat;
+import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.core.Flat;
 import pmca.superapp.core.Recipe;
 import pmca.superapp.core.RecipeExtras;
@@ -47,6 +48,7 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
     private boolean directShutter;
     private int focalRaw;
     private Runnable lensListener;
+    private final SonyLiveFrames live = new SonyLiveFrames();
 
     public String name() { return caps != null ? caps.bodyName : "Sony"; }
 
@@ -75,6 +77,7 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
             Log.w(TAG, "focal length listener: " + e);
         }
         caps = readCaps();
+        live.attach(cam);
         Log.i(TAG, "open " + caps.summary());
     }
 
@@ -91,10 +94,12 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
 
     public void close() {
         if (cam == null) return;
+        live.close(); // before anything else touches the camera
         try { if (bulbHeld) bulbStop(); } catch (RuntimeException ignored) {}
         try { stopBuiltinInterval(); } catch (RuntimeException ignored) {}
         try { if (directShutter) cam.stopDirectShutter(null); } catch (RuntimeException ignored) {}
         try { cam.setPreviewAnalizeListener(null); } catch (RuntimeException ignored) {}
+        setMeterListener(null);
         try { cam.setFocalLengthChangeListener(null); } catch (RuntimeException ignored) {}
         lensListener = null;
         try {
@@ -221,7 +226,14 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
         cam.cancelTakePicture();
     }
 
-    public boolean shiftFocus(int steps) { return cam.shiftFocusPosition(steps); }
+    /** Second line of defence: never reaches shiftFocusPosition on a body BodyQuirks blocks (a6000 freeze). */
+    public boolean shiftFocus(int steps) {
+        if (caps == null || !caps.focusShift) {
+            Log.w(TAG, "shiftFocus blocked on " + name());
+            return false;
+        }
+        return cam.shiftFocusPosition(steps);
+    }
 
     public int getExposureCompensation() { return current().getExposureCompensation(); }
 
@@ -253,6 +265,53 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
                 l.onHistogram(d != null && d.hist != null ? d.hist.Y : null);
             }
         });
+    }
+
+    // ---------------------------------------------------------------- Holy Grail (pmca-timelapse ExposureBridge, MIT)
+
+    public boolean setMeterListener(final MeterListener l) {
+        if (cam == null) return false;
+        try {
+            if (l == null) { cam.setProgramLineRangeOverListener(null); return true; }
+            cam.setProgramLineRangeOverListener(new CameraEx.ProgramLineRangeOverListener() {
+                public void onAERange(boolean ae, boolean iris, boolean shutter, CameraEx c) {}
+                public void onEVRange(final int ev, CameraEx c) {
+                    handler.post(new Runnable() { public void run() { l.onEv(ev); } });
+                }
+                public void onMeteringRange(boolean outOfRange, CameraEx c) {}
+            });
+            return true;
+        } catch (Throwable t) { // RuntimeException, or NoSuchMethodError on an older firmware
+            Log.w(TAG, "meter listener: " + t);
+            return false;
+        }
+    }
+
+    public Boolean longExposureNr() {
+        try {
+            CameraEx.ParametersModifier pm = cam.createParametersModifier(current());
+            return pm.isSupportedLongExposureNR() ? Boolean.valueOf(pm.getLongExposureNR()) : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    public boolean setLongExposureNr(boolean on) {
+        Camera.Parameters p = cam.createEmptyParameters();
+        cam.createParametersModifier(p).setLongExposureNR(on);
+        Map<String, String> kv = Flat.split(p.flatten());
+        return !kv.isEmpty() && write(kv) == kv.size();
+    }
+
+    public int getIso() {
+        try { return Math.max(0, cam.createParametersModifier(current()).getISOSensitivity()); } catch (RuntimeException e) { return 0; }
+    }
+
+    public boolean setIso(int iso) {
+        Camera.Parameters p = cam.createEmptyParameters();
+        cam.createParametersModifier(p).setISOSensitivity(iso);
+        Map<String, String> kv = Flat.split(p.flatten());
+        return !kv.isEmpty() && write(kv) == kv.size();
     }
 
     // ---------------------------------------------------------------- lens
@@ -298,6 +357,12 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
 
     public Map<String, String> debugParams() { return Flat.split(flatten()); }
 
+    public void dumpCaps(DumpOut out) { SonyCapsDump.dump(cam, out); }
+
+    public byte[] liveFrame() { return live.frame(); }
+
+    public void stopLiveFrames() { live.stop(); }
+
     // ---------------------------------------------------------------- capabilities
 
     private Caps readCaps() {
@@ -320,9 +385,12 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
         try { c.colorTemp = new Caps.Range(pm.getMinColorTemperatureForWhiteBalance(), pm.getMaxColorTemperatureForWhiteBalance()); } catch (RuntimeException ignored) {}
         try { c.droLevel = new Caps.Range(1, pm.getMaxDROLevel()); } catch (RuntimeException ignored) {}
         try {
-            c.focusShift = pm.isSupportedFocusShift();
+            c.focusShiftReported = pm.isSupportedFocusShift();
             c.focusShiftStep = new Caps.Range(pm.getMinFocusShift(), pm.getMaxFocusShift());
         } catch (RuntimeException ignored) {}
+        c.focusShift = BodyQuirks.focusShiftAllowed(model, c.sdk, c.focusShiftReported);
+        c.focusDriveParam = p.get("focus-drive-supported");
+        c.maxFocusDriveSpeedParam = p.get("max-focus-drive-speed");
         try {
             c.expComp = new Caps.Range(p.getMinExposureCompensation(), p.getMaxExposureCompensation());
             c.expCompStep = p.getExposureCompensationStep();

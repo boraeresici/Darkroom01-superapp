@@ -4,6 +4,34 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
+## 0.3.0 (geliştiriliyor, dal `dev/0.3`), kamerada denenmedi
+
+- **a6000 odak kapısı:** `shiftFocusPosition` a6000'i donduruyor (OM-Kamera, webcontrol). `BodyQuirks` a6000'de
+  gövde ne derse desin kapatır; `SonyBackend.shiftFocus` ikinci kez kontrol eder. Focus stack ve "Sonsuza odakla"
+  a6000'de görünmez
+- **RAW-only koruması:** a6000'de kalite yalnız RAW iken uygulama deklanşörlü her sekans önce sorar: RAW+JPEG'e geç
+  (çıkışta geri döner) / yine de başlat / vazgeç
+- **Tanınmayan tuş logu:** eşlenmemiş her tuş logcat'e ve Cihaz bilgisi sayfasına (gimbal / uzaktan kumanda eşlemesi için)
+- Cihaz bilgisi: gövdenin ham focus-shift cevabı, `focus-drive-supported`, `max-focus-drive-speed`, `storage-fmt`
+- **Holy Grail (Interval):** pmca-timelapse'in (MIT) `ExposureRamp` + `RampController` karar kodu ve 32 testi alındı
+  (testler `org.junit` uyum katmanıyla değiştirilmeden koşuyor). Ölçüm `ProgramLineRangeOverListener.onEVRange`;
+  her karede en fazla 1/3 adım: kararırken önce enstantane (aralığın yarısına kadar) sonra ISO, aydınlanırken tersi.
+  Maks. ISO ayarı. FakeBackend'de sahte gün batımı. Lisans metni `app/licenses/`
+- UAT: §12 (P0 korumaları, gimbal gözlemi), §13 (Holy Grail), U-5.2.x a6500'e daraltıldı
+- **Interval eklentileri (pmca-timelapse, MIT, 67 test):** başlangıç saati (kamera RTC'si, `TimeUtil`; geçtiyse ertesi
+  gün), uzun pozlama NR koruması (koşu boyunca kapatır ve geri açar, ya da aralığı yükseltir), kartta
+  `DARKROOM/LOG.CSV` çekim günlüğü (pmca-timelapse biçimi; yalnız kareler arasında, her seferinde aç-yaz-kapat)
+- **Tanılama dökümü:** Cihaz bilgisi → "Tanılama dökümü kaydet" → `DARKROOM/CAPS-<MODEL>.TXT`: bizim görüşümüz
+  (Caps, tuşlar, saat, a6000 kapıları) + yalnız okuyan Sony API taraması (getter'lar, flatten, sınıf/metot/sabit
+  listeleri; pmca-timelapse CapsDump, MIT). Her çağrının adı çağrıdan önce karta yazılır
+- **Ad: Darkroom Super App** (uygulama listesi; menü başlığında "Darkroom"). Paket `pmca.superapp` aynı kaldı,
+  kurulu sürümün üstüne yazılır. README: örnek ekranlar (`docs/img/*.svg`, `app/tools/mkscreens.py`), Mermaid menü
+  akışı, özellik tablosu
+- **Canlı kare: zebra / focus peaking / false color** (dal `feat/live-assist`, OM-Kamera MIT): `CameraSequence`
+  önizleme dizisinden JPEG kare, ayrı thread'de yarı boyutta çözülür, HUD'a şeffaf maske. Ekran sayfası: Zebra
+  %70–100, peaking Az/Orta/Çok + 4 renk, false color. Menüde, sekansta, deklanşöre basınca ve HUD gizliyken durur
+  (önizleme dizisi kapatılır); gövde kare vermezse 3 denemede vazgeçer ve bildirir. a6500'de denenmedi ⚠. UAT §16
+
 ## 0.2.0 (2026-12-02), kamerada denenmedi
 
 - **ISO AUTO min. enstantane** (Recipe/profil alanı, `auto-shutter-low-limit`; BetterManual tablosu, 8" değeri düzeltildi)

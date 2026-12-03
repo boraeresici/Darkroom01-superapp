@@ -54,6 +54,34 @@ public final class KeyMap {
         return keys.get(e.getKeyCode());
     }
 
+    // ---------------------------------------------------------------- unknown keys (P0 log)
+
+    /** Most distinct unknown codes kept; the device session reads them from the info page / logcat. */
+    static final int UNKNOWN_MAX = 16;
+    private final Map<String, Integer> unknown = new java.util.LinkedHashMap<String, Integer>();
+
+    /**
+     * Records a key event that mapped to no Action, e.g. a gimbal or remote over PC Remote
+     * (06 §3: FUNC_REMOTE_CAPTURE 1080? HALF_SHUTTER 1079? MOVIE 1099?). Returns the log line.
+     */
+    public String noteUnknown(int scanCode, int keyCode) {
+        String k = "scan=" + scanCode + " code=" + keyCode;
+        Integer n = unknown.get(k);
+        if (n != null || unknown.size() < UNKNOWN_MAX) unknown.put(k, n == null ? 1 : n + 1);
+        return "unknown key " + k;
+    }
+
+    /** "scan=1080 code=0 ×2; …" or "yok". */
+    public String unknownSummary() {
+        if (unknown.isEmpty()) return "yok";
+        StringBuilder b = new StringBuilder();
+        for (Map.Entry<String, Integer> e : unknown.entrySet()) {
+            if (b.length() > 0) b.append("; ");
+            b.append(e.getKey()).append(" ×").append(e.getValue());
+        }
+        return b.toString();
+    }
+
     /** Scan code the body uses for ISO, -1 when unknown (for the debug screen). */
     public int isoScanCode() { return isoScanCode; }
 
