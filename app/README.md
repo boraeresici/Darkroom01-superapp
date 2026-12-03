@@ -1,4 +1,4 @@
-# Super App (a6000 + a6500, tek APK)
+# Darkroom Super App (a6000 + a6500, tek APK)
 
 Mimari ve kararlar: `../00_on_kontrol.md` §3. Atıflar: `NOTICE.md`.
 

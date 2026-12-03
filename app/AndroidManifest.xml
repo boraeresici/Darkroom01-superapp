@@ -6,9 +6,9 @@
     <uses-sdk android:minSdkVersion="10" android:targetSdkVersion="10" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-    <application android:label="Super App" android:icon="@drawable/icon">
+    <application android:label="Darkroom Super App" android:icon="@drawable/icon">
         <activity android:name=".SuperActivity"
-            android:label="Super App"
+            android:label="Darkroom Super App"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
             android:screenOrientation="landscape"
             android:configChanges="orientation|keyboardHidden|keyboard"

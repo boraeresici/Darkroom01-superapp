@@ -18,6 +18,9 @@ doğrulanana kadar 0.x.
   her karede en fazla 1/3 adım: kararırken önce enstantane (aralığın yarısına kadar) sonra ISO, aydınlanırken tersi.
   Maks. ISO ayarı. FakeBackend'de sahte gün batımı. Lisans metni `app/licenses/`
 - UAT: §12 (P0 korumaları, gimbal gözlemi), §13 (Holy Grail), U-5.2.x a6500'e daraltıldı
+- **Ad: Darkroom Super App** (uygulama listesi; menü başlığında "Darkroom"). Paket `pmca.superapp` aynı kaldı,
+  kurulu sürümün üstüne yazılır. README: örnek ekranlar (`docs/img/*.svg`, `app/tools/mkscreens.py`), Mermaid menü
+  akışı, özellik tablosu
 
 ## 0.2.0 (2026-12-02), kamerada denenmedi
 

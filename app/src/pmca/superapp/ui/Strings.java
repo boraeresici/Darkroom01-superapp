@@ -7,7 +7,7 @@ package pmca.superapp.ui;
 public final class Strings {
     private Strings() {}
 
-    public static final String APP = "Super App";
+    public static final String APP = "Darkroom";
     public static final String HINT_NAV = "▲▼ seç  ◀▶ değiştir  ● onayla  MENU geri";
     public static final String HINT_LIVE = "MENU: menü  C1: ızgara  C2: çerçeve  DISP: HUD";
     public static final String RUNNING_HINT = "MENU / ● : durdur";
