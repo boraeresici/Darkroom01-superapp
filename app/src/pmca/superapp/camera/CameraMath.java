@@ -101,6 +101,22 @@ public final class CameraMath {
     }
 
     /**
+     * Hand-held shutter limit 1 / (crop × focal), shifted by whole stops (+1 = twice as fast). The
+     * rule and the stop shift follow OM-Kamera's AutoIso.limit() (MIT, © 2026 Dennis Deutschkämer,
+     * app/licenses/om-kamera.txt); there it drives a software ISO loop, here it sets the body's own
+     * ISO AUTO low limit. 0 when the focal length is unknown.
+     */
+    public static double handheldLimit(double focalMm, double crop, int stops) {
+        if (focalMm <= 0 || crop <= 0) return 0;
+        return 1.0 / (crop * focalMm) / Math.pow(2, stops);
+    }
+
+    /** {@link #MIN_SHUTTER_RAW} value for a hand-held limit: the slowest table speed not longer than it. */
+    public static int minShutterRawFor(double seconds) {
+        return MIN_SHUTTER_RAW[shutterIndexAtMost(seconds)];
+    }
+
+    /**
      * Focal length in mm from the raw value the body reports (LensInfo / FocalLengthChangeListener).
      * ⚠ The unit is not documented: assumed mm, with values above 1000 taken as 1/100 mm. The Astro
      * page shows the raw value so this can be checked with a known lens.

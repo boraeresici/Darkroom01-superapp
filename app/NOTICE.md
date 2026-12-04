@@ -14,6 +14,7 @@ MIT lisansı, telif satırının ve lisans metninin korunmasını ister. Kod kop
 | ma1co/OpenMemories-Framework — © 2016 ma1co | MIT | Kamera RTC okuma (`DateTime.CameraDateTime`: `TimeUtil` UTC takvimi + saat dilimi farkı). Lisans: `licenses/openmemories-framework.txt` | `platform/SonyClock.java` |
 | largen-l/sony-pmca-film-inverter | MIT | Kod yok, bulgu: kamera açıkken kartta açık tutulan dosya ilk çekimden sonra kaydı durduruyor (`probe5-8.md`) → her yazımda aç-yaz-kapat | `platform/CardWriter.java` |
 | rony-x2/OM-Kamera @ c059200 — © 2026 Dennis Deutschkämer | MIT | **Kod kopyalandı (değiştirilerek):** önizleme dizisinden JPEG canlı kare (`LiveView.frame`/`stop`), zebra + peaking analizi ve `luma` (`LiveAnalysis.analyse`), işçi thread döngüsü (`LiveAnalysis.loop`). Lisans metni: `licenses/om-kamera.txt` | `camera/SonyLiveFrames.java`, `core/LiveAnalysis.java`, `ui/LiveAssist.java` |
+| rony-x2/OM-Kamera @ c059200 — © 2026 Dennis Deutschkämer | MIT | **Kod uyarlandı:** SNTP paketi ve ofset hesabı (`CameraClock.ntp`/`readTs`/`writeTs`); el tutuşu enstantane kuralı 1/(crop × odak) ± durak (`AutoIso.limit`) | `core/Sntp.java`, `camera/CameraMath.java` |
 | rony-x2/OM-Kamera, hhb/sony-pmca-webcontrol | MIT | Kod yok, bulgu: `shiftFocusPosition` a6000'i donduruyor (OM-Kamera `Sequencer.java:1003`, webcontrol `docs/API.md:100`) | `core/BodyQuirks.java` |
 
 **Kullanılmayan:** voxivoid/recipe-lab-sony-pmca **GPL-3.0**. Kodu kopyalanırsa tüm APK GPL-3 olmak

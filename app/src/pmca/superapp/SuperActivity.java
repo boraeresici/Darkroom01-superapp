@@ -22,6 +22,7 @@ import pmca.superapp.core.Sequencer;
 import pmca.superapp.core.SessionGuard;
 import pmca.superapp.modes.Host;
 import pmca.superapp.modes.Modes;
+import pmca.superapp.modes.RecipeMode;
 import pmca.superapp.platform.DisplayControl;
 import pmca.superapp.platform.FakeDisplay;
 import pmca.superapp.platform.Platform;
@@ -173,7 +174,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
                 handler.post(new Runnable() { public void run() { hud.setHistogram(y); } });
             }
         });
-        cam.setLensListener(new Runnable() { public void run() { refresh(); } });
+        cam.setLensListener(new Runnable() { public void run() { RecipeMode.onLensChanged(SuperActivity.this); refresh(); } });
         nav.reset(Modes.root(this));
         nav.setVisible(true);
         assist.setPaused(LiveAssist.PAUSE_MENU, true);

@@ -4,6 +4,7 @@ import pmca.superapp.camera.CameraMath;
 import pmca.superapp.camera.Caps;
 import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.core.Flat;
+import pmca.superapp.core.GreyCardWb;
 import pmca.superapp.core.ProfileStore;
 import pmca.superapp.core.Recipe;
 import pmca.superapp.core.RecipeExtras;
@@ -397,6 +398,107 @@ public final class CoreTests {
         eq(2, g.end(cam, false), "both restored");
         eq("false", cam.p.get(RgbMatrix.K_MODE), "mode off again");
         eq("0,0,0,0,0,0,0,0,0", cam.p.get(RgbMatrix.K_MATRIX), "matrix back");
+    }
+
+    static void testHandheldLimit() {
+        eq(1.0 / 75, CameraMath.handheldLimit(50, 1.5, 0), "1/(1.5·50)");
+        eq(1.0 / 300, CameraMath.handheldLimit(50, 1.5, 2), "+2 stops");
+        eq(0.0, CameraMath.handheldLimit(0, 1.5, 0), "unknown focal");
+        eq(CameraMath.MIN_SHUTTER_RAW[17], CameraMath.minShutterRawFor(1.0 / 75), "1/80 is the slowest not longer than 1/75");
+    }
+
+    // ---------------------------------------------------------------- SNTP offset (OM-Kamera, MIT)
+
+    /** A server whose clock is ahead of ours by 'ahead' ms, 'oneWay' ms away, 'proc' ms to answer. */
+    static byte[] sntpReply(byte[] req, long t1, long ahead, long oneWay, long proc, int stratum) {
+        byte[] r = new byte[48];
+        r[0] = 0x1C; r[1] = (byte) stratum;
+        System.arraycopy(req, 40, r, 24, 8);                      // originate = our transmit
+        pmca.superapp.core.Sntp.writeTs(r, 32, t1 + oneWay + ahead);
+        pmca.superapp.core.Sntp.writeTs(r, 40, t1 + oneWay + proc + ahead);
+        return r;
+    }
+
+    static void testSntpOffsetAndRoundTrip() {
+        long t1 = 1796310000123L;
+        byte[] req = pmca.superapp.core.Sntp.request(t1);
+        eq(t1, pmca.superapp.core.Sntp.readTs(req, 40), "timestamp round trip (ms)");
+        byte[] rep = sntpReply(req, t1, 93000, 40, 5, 2);
+        long t4 = t1 + 40 + 5 + 40;
+        pmca.superapp.core.Sntp.Result r = pmca.superapp.core.Sntp.parse(rep, t1, t4);
+        ok(Math.abs(r.offsetMs - 93000) <= 1, "offset " + r.offsetMs);
+        ok(Math.abs(r.rttMs - 80) <= 1, "rtt " + r.rttMs);
+        byte[] other = sntpReply(req, t1, 0, 40, 5, 2);
+        pmca.superapp.core.Sntp.writeTs(other, 24, t1 - 5000);   // answers an older request
+        for (Object[] bad : new Object[][]{{sntpReply(req, t1, 0, 40, 5, 0), "stratum 0"}, {other, "other request"},
+                {sntpReply(req, t1, 0, 3000, 5, 2), "slow"}}) {
+            try {
+                pmca.superapp.core.Sntp.parse((byte[]) bad[0], t1, bad[1].equals("slow") ? t1 + 6005 : t4);
+                throw new AssertionError("accepted: " + bad[1]);
+            } catch (IllegalArgumentException expected) {}
+        }
+    }
+
+    static void testOffsetWallClockKeepsZoneAndMarksSource() {
+        final pmca.superapp.core.WallTime cam = new pmca.superapp.core.WallTime(1000000L, 3 * 3600000, pmca.superapp.core.WallTime.SOURCE_CAMERA);
+        pmca.superapp.core.OffsetWallClock c = new pmca.superapp.core.OffsetWallClock(new pmca.superapp.core.WallClock() {
+            public pmca.superapp.core.WallTime now() { return cam; }
+        });
+        eq(pmca.superapp.core.WallTime.SOURCE_CAMERA, c.now().source, "uncorrected: camera");
+        c.setOffset(-61000);
+        eq(939000L, c.now().epochMs, "offset applied");
+        eq(3 * 3600000, c.now().utcOffsetMs, "zone kept");
+        eq(pmca.superapp.core.WallTime.SOURCE_NTP, c.now().source, "marked");
+        ok(c.now().fromCamera(), "still a real wall time");
+    }
+
+    // ---------------------------------------------------------------- 07 G6 grey card
+
+    /** Frame with a uniform grey card whose linear mean is (r, g, b); 8-bit sRGB like a live JPEG. */
+    static int[] card(int w, int h, double r, double g, double b) {
+        int[] f = new int[w * h];
+        int c = 0xFF000000 | (srgb(r) << 16) | (srgb(g) << 8) | srgb(b);
+        java.util.Arrays.fill(f, c);
+        return f;
+    }
+
+    static int srgb(double lin) {
+        double v = lin <= 0.0031308 ? 12.92 * lin : 1.055 * Math.pow(lin, 1 / 2.4) - 0.055;
+        return (int) Math.max(0, Math.min(255, Math.round(v * 255)));
+    }
+
+    /** A body whose real response is 1.6× the assumed amber-blue scale and 0.6× the G-M one. */
+    static int[] greyLoop(int sceneK, int sceneGm, int startK, int startGm) {
+        int k = startK, gm = startGm;
+        for (int round = 1; round <= 8; round++) {
+            double ab = (1e6 / sceneK - 1e6 / k) / (GreyCardWb.MIRED_PER_LN * 1.6);
+            double green = (gm - sceneGm) / (GreyCardWb.GM_PER_LN * 0.6);
+            double y = 0.18;
+            int[] f = card(64, 48, y * Math.exp(ab / 2), y * Math.exp(green), y * Math.exp(-ab / 2));
+            GreyCardWb.Patch p = GreyCardWb.measure(f, 64, 48);
+            ok(p.problem == null, "usable patch: " + p.problem);
+            GreyCardWb.Step s = GreyCardWb.next(k, gm, p, 2500, 9900, 100, -7, 7);
+            if (s.done || GreyCardWb.stuck(k, gm, s)) return new int[]{k, gm, round};
+            k = s.kelvin; gm = s.gm;
+        }
+        return new int[]{k, gm, 99};
+    }
+
+    static void testGreyCardConvergesUnderTungstenAndShade() {
+        int[] t = greyLoop(3200, 0, 5500, 0);
+        ok(Math.abs(t[0] - 3200) <= 200 && t[2] <= 6, "tungsten: " + Arrays.toString(t));
+        int[] s = greyLoop(7500, 2, 5500, 0);
+        ok(Math.abs(s[0] - 7500) <= 400 && Math.abs(s[1] - 2) <= 1 && s[2] <= 6, "shade + green: " + Arrays.toString(s));
+        int[] n = greyLoop(5500, 0, 5500, 0);
+        eq(1, n[2], "already neutral: one round");
+    }
+
+    static void testGreyCardRejectsBadPatches() {
+        ok(GreyCardWb.measure(card(40, 40, 1, 1, 1), 40, 40).problem != null, "clipped");
+        ok(GreyCardWb.measure(card(40, 40, 0.005, 0.005, 0.005), 40, 40).problem != null, "too dark");
+        ok(GreyCardWb.measure(card(40, 40, 0.4, 0.05, 0.05), 40, 40).problem != null, "red object, not grey");
+        GreyCardWb.Step st = GreyCardWb.next(9900, 0, GreyCardWb.measure(card(40, 40, 0.1, 0.18, 0.3), 40, 40), 2500, 9900, 100, -7, 7);
+        ok(st.kelvin == 9900, "clamped to the range");
     }
 
     /** In-memory stand-in for a backend. */

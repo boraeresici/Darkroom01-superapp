@@ -4,6 +4,32 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
+## 0.4.0 (2026-12-04, test build `dist/darkroom-0.4.0.apk`), kamerada denenmedi
+
+Dal `feat/recipe-hw`. prd/07 (rakip APK incelemesi) G1–G3, G6 çekirdeği ve 05/06 listesindeki iki ucuz P2.
+
+- **İki aşamalı tarif yazımı (07 G3):** önce stil anahtarları (`color-mode`, `picture-effect`, `pro-color-mode`), sonra
+  geri kalanı; ardından geri okuma. Kameranın almadığı her değer `anahtar=istenen→gelen` olarak ekranda bildirilir
+  (`core/RecipeWriter`). Yöntem JPEGCAM'den (lisanssız, kod alınmadı). FakeBackend'de "stil değişince ince ayarlar
+  sıfırlanır" simülasyonu (testlerde açık)
+- **WB kaydırma anahtar seti:** firmware'de iki set var (`light-balance-…/color-compensation-…` ve
+  `white-balance-shift-lb/-cc/-mode`). Tarif sayfasında seçilebilir, saklanır; shift setinde G-M işareti ters ⚠
+  (`core/WbShift`). Hangisinin kamera WB menüsüyle eşleştiği ilk kamera oturumunda karşılaştırılacak
+- **Renk matrisi (07 G1):** `rgb-matrix-mode` + `rgb-matrix` (9 tamsayı, 1024 = 1.0, ±2048 ⚠ tahmin). Sayfa: aç/kapa,
+  6 hazır ayar (kendi değerlerimiz), 9 hücre, satır toplamı ipucu. FakePreview matrisi gösterir (`core/RgbMatrix`)
+- **Gelişmiş (donanım) (07 G2):** keskinlik kazancı, lens düzeltme seviyeleri (gölgelenme, renk sapması, distorsiyon),
+  a6500'de Pro Color (yansıma ile). Yalnız gövdenin bildirdiği aralık/değerler; `true/false` Açık/Kapalı görünür
+- **Holy Grail + ekran karartma:** Holy Grail açıkken ekran açık kalır (ekran çıkışı kapalıyken ölçüm durabilir ⚠),
+  kullanıcıya nedeni bildirilir
+- **ISO AUTO min. enstantane odağa göre:** 1 / (1.5 × odak), ±2 EV kaydırma (OM-Kamera `AutoIso.limit`, MIT); zum
+  değişince yeniden yazılır, odak bilinmiyorsa dokunmaz, elle ayar bu modu kapatır
+- **`lut_fit.py`:** `layer1Matrix` çıktısı: stil + kontrast + EV ve matrisin `rgb-matrix` metni (renk kaydırıcıları
+  yerine, çift uygulamayı önlemek için)
+- **Çekirdek, arayüzü sonra:** `core/GreyCardWb` (07 G6, kapalı döngü gri kart WB: K + G-M, kart patlamış/karanlık/
+  gri değil kontrolleri) ve `core/Sntp` + `core/OffsetWallClock` (NTP saat ofseti, OM-Kamera MIT; kamera saatine
+  asla yazmaz). Gri kartın canlı kare bağlantısı ve NTP'nin Wi-Fi/INTERNET katmanı (G7 ile) sonraki iş
+- Testler: CoreTests 44, ModeTests 43, junit-uyum 90; `lut_fit` selftest
+
 ## 0.3.0 (2026-12-03, test build `dist/darkroom-0.3.0.apk`), kamerada denenmedi
 
 - **a6000 odak kapısı:** `shiftFocusPosition` a6000'i donduruyor (OM-Kamera, webcontrol). `BodyQuirks` a6000'de

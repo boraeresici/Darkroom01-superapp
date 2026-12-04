@@ -407,6 +407,29 @@ public final class ModeTests {
         ok(h.cam.touched.contains("auto-shutter-low-limit"), "SessionGuard will restore it");
     }
 
+    static void testMinShutterFollowsFocalLength() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.caps.autoShutterLowLimit = true;
+        h.cam.p.put("auto-shutter-low-limit", String.valueOf(CameraMath.MIN_SHUTTER_RAW[18]));
+        h.cam.focalRaw = 50;
+        h.keys(Action.ENTER);
+        h.select("Odağa göre min. enstantane");
+        h.keys(Action.RIGHT, Action.RIGHT, Action.RIGHT);   // Off → -2 → -1 → 1/(1.5·f)
+        eq("1/(1.5·f)", h.nav.top().selected().value(), "rule chosen");
+        eq(String.valueOf(CameraMath.MIN_SHUTTER_RAW[17]), h.cam.p.get("auto-shutter-low-limit"), "50 mm → 1/75 → 1/80");
+        h.cam.focalRaw = 200;
+        RecipeMode.onLensChanged(h);                        // zoom listener
+        eq(String.valueOf(CameraMath.MIN_SHUTTER_RAW[11]), h.cam.p.get("auto-shutter-low-limit"), "200 mm → 1/300 → 1/320");
+        h.cam.focalRaw = 0;
+        RecipeMode.onLensChanged(h);
+        eq(String.valueOf(CameraMath.MIN_SHUTTER_RAW[11]), h.cam.p.get("auto-shutter-low-limit"), "unknown focal: unchanged");
+        h.select("ISO AUTO min. enstantane");
+        h.keys(Action.RIGHT);
+        h.select("Odağa göre min. enstantane");
+        eq("Kapalı", h.nav.top().selected().value(), "hand-set limit ends the focal mode");
+        RecipeMode.focalStops = null;
+    }
+
     static void testMinShutterHiddenWhenUnsupported() throws Exception {
         TestHost h = new TestHost();
         h.keys(Action.ENTER);

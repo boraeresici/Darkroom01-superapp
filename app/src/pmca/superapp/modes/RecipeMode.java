@@ -102,12 +102,31 @@ public final class RecipeMode {
             // Index into CameraMath.SHUTTER; the body gets the matching MIN_SHUTTER_RAW value.
             p.add(new Menu.IntItem(Lang.t("ISO AUTO min. shutter", "ISO AUTO min. enstantane"), 0, CameraMath.SHUTTER.length - 1, 1, null,
                     new Menu.IntGetter() { public int get() { return Math.max(0, CameraMath.minShutterIndex(nz(cur[0].extraInt(RecipeExtras.K_MIN_SHUTTER), 0))); } },
-                    new Menu.IntSetter() { public void set(int v) { Recipe r = new Recipe(); r.setExtra(RecipeExtras.K_MIN_SHUTTER, CameraMath.MIN_SHUTTER_RAW[v]); apply(h, r, cur); } }) {
+                    new Menu.IntSetter() { public void set(int v) {
+                        focalStops = null; // a hand-set limit ends the focal-length mode
+                        Recipe r = new Recipe(); r.setExtra(RecipeExtras.K_MIN_SHUTTER, CameraMath.MIN_SHUTTER_RAW[v]); apply(h, r, cur);
+                    } }) {
                 @Override public String value() {
                     Integer raw = cur[0].extraInt(RecipeExtras.K_MIN_SHUTTER);
                     return raw == null ? "?" : CameraMath.formatMinShutter(raw);
                 }
                 @Override public String hint() { return Lang.t("P/A + ISO AUTO: no slower shutter is chosen (e.g. street 1/250)", "P/A + ISO AUTO: bundan yavaş enstantane seçilmez (ör. sokak 1/250)"); }
+            });
+            p.add(new Menu.ChoiceItem(Lang.t("Min. shutter by focal length", "Odağa göre min. enstantane"), new Menu.Choices() {
+                public int size() { return FOCAL_STOPS.length + 1; }
+                public String label(int i) { return i == 0 ? Lang.t("Off", "Kapalı") : focalLabel(FOCAL_STOPS[i - 1]); }
+                public int current() { return focalStops == null ? 0 : java.util.Arrays.binarySearch(FOCAL_STOPS, focalStops) + 1; }
+                public void choose(int i) {
+                    focalStops = i == 0 ? null : FOCAL_STOPS[i - 1];
+                    onLensChanged(h);
+                }
+            }) {
+                @Override public String hint() {
+                    double f = CameraMath.focalMm(h.camera().focalLengthRaw());
+                    if (focalStops == null) return Lang.t("Follows the zoom: 1 / (1.5 × focal length)", "Zum'u izler: 1 / (1.5 × odak)");
+                    return f <= 0 ? Lang.t("Focal length unknown (manual lens?): nothing set", "Odak bilinmiyor (manuel lens?): ayarlanmadı")
+                            : Math.round(f) + " mm → " + CameraMath.formatShutter(CameraMath.SHUTTER[CameraMath.shutterIndexAtMost(CameraMath.handheldLimit(f, CROP, focalStops))]);
+                }
             });
         }
         final List<RecipeExtras.Def> depth = new ArrayList<RecipeExtras.Def>();
@@ -205,6 +224,36 @@ public final class RecipeMode {
             }
         }
         return p;
+    }
+
+    // ---------------------------------------------------------------- ISO AUTO min. shutter by focal length
+
+    static final double CROP = 1.5;
+    /** Stops relative to 1 / (crop × f): slower … faster. */
+    static final int[] FOCAL_STOPS = {-2, -1, 0, 1, 2};
+    /** null = off. Session-only, like the sequence settings. */
+    static Integer focalStops;
+
+    static String focalLabel(int stops) {
+        if (stops == 0) return "1/(1.5·f)";
+        return (stops > 0 ? "+" : "") + stops + (stops > 0 ? Lang.t(" EV faster", " EV hızlı") : Lang.t(" EV slower", " EV yavaş"));
+    }
+
+    /**
+     * Called after a zoom change (and when the mode is chosen): writes the body's ISO AUTO low limit for
+     * the new focal length. Only writes when the value changes; nothing when the focal length is unknown.
+     */
+    public static void onLensChanged(Host h) {
+        if (focalStops == null || !h.camera().caps().autoShutterLowLimit) return;
+        double f = CameraMath.focalMm(h.camera().focalLengthRaw());
+        if (f <= 0) return;
+        int raw = CameraMath.minShutterRawFor(CameraMath.handheldLimit(f, CROP, focalStops));
+        Recipe now = h.camera().readRecipe();
+        Integer cur = now.extraInt(RecipeExtras.K_MIN_SHUTTER);
+        if (cur != null && cur == raw) return;
+        Recipe r = new Recipe();
+        r.setExtra(RecipeExtras.K_MIN_SHUTTER, raw);
+        apply(h, r, null);
     }
 
     // ---------------------------------------------------------------- colour matrix (07 G1)

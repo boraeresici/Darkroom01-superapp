@@ -15,6 +15,8 @@ import java.util.TimeZone;
 public final class WallTime {
     public static final String SOURCE_CAMERA = "camera";
     public static final String SOURCE_SYSTEM = "system";
+    /** Camera clock corrected by a measured offset for this session (OffsetWallClock). */
+    public static final String SOURCE_NTP = "ntp";
 
     public final long epochMs;
     public final int utcOffsetMs;
@@ -27,7 +29,7 @@ public final class WallTime {
     }
 
     public boolean fromCamera() {
-        return SOURCE_CAMERA.equals(source);
+        return SOURCE_CAMERA.equals(source) || SOURCE_NTP.equals(source);
     }
 
     /** The reading as local wall-clock milliseconds: the epoch plus the zone's offset. */
