@@ -15,7 +15,7 @@
 bulb timer, an astro helper, clean HDMI and a HUD. It runs on PlayMemories Camera Apps / OpenMemories and brings
 together what the camera's own menus lack or do only halfway.
 
-> **Status:** 0.3.0 test build ([`dist/darkroom-0.3.0.apk`](dist/)). The code and its JVM tests are done; **nothing
+> **Status:** 0.3.0 test build ([`dist/darkroom-0.4.0.apk`](dist/)). The code and its JVM tests are done; **nothing
 > has run on a camera yet.** Everything marked ⚠ is waiting for verification on the body.
 
 <table>
@@ -95,13 +95,24 @@ camera even while the menu is open.
 
 ### Colour
 
-**Recipe**: builds the camera's JPEG look from its own picture settings, written in one `setParameters` call.
+**Recipe**: builds the camera's JPEG look from its own picture settings.
+- Written in two steps: first the style keys (Creative Style, Picture Effect, Pro Color), then everything else, so a
+  style change cannot reset the fine settings that follow it. The camera is then read back, and any value it did
+  not take is reported on screen.
 - Creative Style, contrast, saturation and sharpness.
-- White balance with colour temperature and the A-B / G-M shift.
+- White balance with colour temperature and the A-B / G-M shift. ⚠ The firmware has two key sets for the shift; which
+  one matches the camera's own WB menu is still open, so the recipe page lets you pick one (stored) for comparing
+  on the body.
+- **Colour matrix** ⚠: the camera's hardware 3×3 RGB mix (`rgb-matrix`, 1024 = 1.0), applied inside the camera at no
+  cost per frame. Presets (warm, cool, muted, rich, teal & orange) or edit the nine cells; a hint shows when a row
+  no longer keeps grey neutral.
+- **Advanced (hardware)** ⚠: sharpness gain, lens-correction levels and, on the a6500, Pro Color, when the body
+  reports them.
 - Picture Effect with its sub-settings (toy camera tone, soft focus level, partial colour, and so on).
 - DRO with level, and exposure compensation.
 - 6-channel colour depth (R, G, B, C, M, Y).
-- ISO AUTO minimum shutter speed.
+- ISO AUTO minimum shutter speed, set by hand or **following the zoom**: 1 / (1.5 × focal length), shifted by up to
+  two stops either way (rule from OM-Kamera). Updated whenever the lens reports a new focal length.
 - Only the values the body reports are offered: every option comes from its `*-values` / min-max lists.
 
 **Profiles**: an unlimited number of saved recipes.
@@ -110,8 +121,8 @@ camera even while the menu is open.
   looks, warm Polaroid, faded cool, portrait film, night mono, and a reset to Standard.
 
 **LUT analysis (laptop only):** `app/tools/lut_fit.py` turns a `.cube` / HaldCLUT film LUT into recipe settings. It
-also lists what the camera cannot reproduce, such as split toning or lifted blacks. LUT files never go into the
-repo or the APK.
+also lists what the camera cannot reproduce, such as split toning or lifted blacks, and gives a second version that
+uses the hardware colour matrix instead of the colour sliders. LUT files never go into the repo or the APK.
 
 ### Sequences
 
@@ -127,6 +138,8 @@ repo or the APK.
   only between frames, opening and closing the file each time.
 
 **Holy Grail** (inside Interval) ⚠: follows a sunset or sunrise from the camera's meter.
+- The screen stays on while it runs, even with screen dimming chosen: the live meter may stop when the display is
+  off.
 - Changes exposure by at most 1/3 EV per frame.
 - When it gets darker, it lengthens the shutter first (up to half the interval), then raises ISO up to a set
   maximum. When it gets brighter, it does the reverse.
@@ -219,6 +232,8 @@ repo or the APK.
 | Clean HDMI | ✅ ⚠ | ✅ ⚠ |
 | Level line | — | ✅ |
 | Zebra / focus peaking / false colour | ✅ ⚠ | ⚠ (unknown) |
+| Colour matrix, sharpness gain, lens correction | ✅ ⚠ | ✅ ⚠ |
+| Pro Color | — | ✅ ⚠ |
 
 ⚠ = the logic is tested; the body's behaviour still has to be confirmed on the camera. A gimbal (e.g. Zhiyun
 Weebill 3S) works through the camera's own interface; how it behaves while the app is open will be checked on the body.
@@ -229,12 +244,12 @@ The ready-made APK of the current version is in [`dist/`](dist/):
 
 | File | |
 |---|---|
-| `dist/darkroom-0.3.0.apk` | Darkroom Super App 0.3.0, package `pmca.superapp`, v1-signed |
+| `dist/darkroom-0.4.0.apk` | Darkroom Super App 0.4.0, package `pmca.superapp`, v1-signed |
 | `dist/SHA256SUMS` | Checksum: `shasum -a 256 -c SHA256SUMS` inside `dist/` |
 
 Before installing, read the warning at the top. Use a card with nothing you need on it, and keep a spare battery.
 
-- **a6000** (firmware 3.21): `pmca-console install -f dist/darkroom-0.3.0.apk` over USB
+- **a6000** (firmware 3.21): `pmca-console install -f dist/darkroom-0.4.0.apk` over USB
   ([Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE)).
 - **a6500** (firmware 1.06): the plain USB installer is closed on this firmware. The path read from the
   Sony-PMCA-RE source, **not tried yet**:
@@ -261,6 +276,11 @@ warning at the top).
 | Turkish letters on screen (ş ğ ı) | ⬜ | ⬜ | Only matters for the Turkish UI |
 | Settings restored on exit / after a crash | ⬜ | ⬜ | |
 | Recipe (all fields reach the JPEG) | ⬜ | ⬜ | |
+| Two-step recipe write, refused-value notice | ⬜ | ⬜ | Does a style change reset contrast etc.? |
+| WB shift: which key set matches the WB menu | ⬜ | ⬜ | Compare both settings on a grey card |
+| Colour matrix (JPEG and live view) | ⬜ | ⬜ | Value range, order against Creative Style |
+| Sharpness gain, lens correction, Pro Color | ⬜ | ⬜ | Pro Color: a6500 only |
+| ISO AUTO min. shutter following the zoom | ⬜ | ⬜ | Focal length unit |
 | Profiles and starter recipes | ⬜ | ⬜ | |
 | Interval, software timer | ⬜ | ⬜ | |
 | Interval, built-in | ➖ | ⬜ | |
@@ -285,11 +305,11 @@ warning at the top).
 
 | | |
 |---|---|
-| Darkroom Super App | **0.3.0** test build, not camera-tested (`VERSION`). History: [CHANGELOG.md](CHANGELOG.md) |
+| Darkroom Super App | **0.4.0** test build, not camera-tested (`VERSION`). History: [CHANGELOG.md](CHANGELOG.md) |
 | Package | `pmca.superapp` (unchanged, so updates install over earlier versions) |
 | a6000 | firmware 3.21, Android 2.3.7 / API 10, install with `pmca-console install` |
 | a6500 | firmware 1.06, Android 4.1.2 / API 16, install through `pmca-console updatershell` |
-| APK | minSdk 10, targetSdk 10, v1 signature only, ~117 KiB |
+| APK | minSdk 10, targetSdk 10, v1 signature only, ~128 KiB |
 | Build tools | OpenJDK 17, Android build-tools 36.1.0, platform android-36 (used only for `api-versions.xml` / `android.jar`) |
 
 ## Quick start

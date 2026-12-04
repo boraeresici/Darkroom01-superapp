@@ -101,6 +101,16 @@ public final class FakePreviewView extends View {
                 0, 1, 0, 0, g,
                 0, 0, 1, 0, b,
                 0, 0, 0, 1, 0}));
+
+        // Hardware RGB matrix (07 G1), 1024 = 1.0. ⚠ Where the body applies it relative to the style is unknown.
+        int[] rgb = pmca.superapp.core.RgbMatrix.parse(recipe.extra.get(pmca.superapp.core.RgbMatrix.K_MATRIX));
+        if (rgb != null && "true".equalsIgnoreCase(recipe.extra.get(pmca.superapp.core.RgbMatrix.K_MODE))) {
+            float[] f = new float[20];
+            for (int row = 0; row < 3; row++)
+                for (int col = 0; col < 3; col++) f[row * 5 + col] = rgb[row * 3 + col] / (float) pmca.superapp.core.RgbMatrix.ONE;
+            f[18] = 1;
+            m.postConcat(new ColorMatrix(f));
+        }
         return m;
     }
 

@@ -8,7 +8,11 @@ Reads a 3D LUT (.cube, or a HaldCLUT .png) and measures what it does:
 then proposes:
   (a) layer 1: Camera.Parameters values on Sony's steps (contrast, saturation, colour depth per
       channel, WB A-B / G-M, exposure compensation), and
-  (b) layer 2: 96-point tone curve + 3x3 matrix (least squares), for the later ISP work.
+  (b) layer 2: 96-point tone curve + 3x3 matrix (least squares), for the later ISP work, and
+  (c) layer 1 + hardware matrix: the same 3x3 matrix on the camera's "rgb-matrix" scale (1024 = 1.0,
+      row-major, cells within ±2048) with only style, contrast and exposure from (a). The matrix
+      carries saturation, hue mix and cast, so the colour sliders are left out to avoid doing it
+      twice. ⚠ Where the body applies the matrix relative to the Creative Style is unverified (07 G1).
 
 The layer-1 scale factors (SCALE_*) are first guesses. ⚠ Calibrate them on the body: shoot a chart
 with each slider at ±1 and measure (02 §5 step 4). Output is JSON on stdout.
@@ -30,6 +34,7 @@ SCALE_DEPTH = 0.06       # per-hue ratio change per colour-depth step
 SCALE_WB_AB = 0.012      # (R-B) shift in 0..1 units per A-B step
 SCALE_WB_GM = 0.012      # (G-(R+B)/2) shift per G-M step
 RANGES = {"contrast": 3, "saturation": 3, "depth": 7, "wb": 7, "ev_thirds": 15}
+MATRIX_ONE, MATRIX_LIMIT = 1024, 2048   # app core/RgbMatrix: ONE, LIMIT (⚠ the limit is a guess)
 
 HUES = ["red", "yellow", "green", "cyan", "blue", "magenta"]   # Sony colour-depth channel names
 
@@ -246,10 +251,28 @@ def to_layer2(lut):
     return {"curve96": [round(float(c), 4) for c in curve], "matrix3x3": np.round(m.T, 4).tolist()}
 
 
+def matrix_1024(m3):
+    """3x3 float matrix (rows = output R, G, B) → the "rgb-matrix" wire text, 9 ints, clamped."""
+    cells = [int(max(-MATRIX_LIMIT, min(MATRIX_LIMIT, round(v * MATRIX_ONE)))) for row in m3 for v in row]
+    return ",".join(str(c) for c in cells)
+
+
+def to_layer1_matrix(l1, l2):
+    """Layer 1 without the colour sliders, plus the hardware matrix."""
+    keep = ("color-mode", "contrast", "exposure-compensation")
+    out = {k: v for k, v in l1.items() if k in keep}
+    if out.get("color-mode") == "mono":
+        return out   # a mono style ignores colour; a matrix would not survive it
+    out["rgb-matrix-mode"] = "true"
+    out["rgb-matrix"] = matrix_1024(l2["matrix3x3"])
+    return out
+
+
 def analyse(lut, name):
     m = measure(lut)
-    return {"name": name, "size": int(lut.shape[0]), "measure": m, "layer1": to_layer1(m),
-            "outsideLayer1": outside_layer1(m), "layer2": to_layer2(lut)}
+    l1, l2 = to_layer1(m), to_layer2(lut)
+    return {"name": name, "size": int(lut.shape[0]), "measure": m, "layer1": l1,
+            "layer1Matrix": to_layer1_matrix(l1, l2), "outsideLayer1": outside_layer1(m), "layer2": l2}
 
 
 # ---------------------------------------------------------------- self test
@@ -278,11 +301,15 @@ def selftest():
     assert ident.pop("color-mode") == "standard", ident
     assert all(v == 0 for v in ident.values()), f"identity should be all zero: {ident}"
     assert ident_all["outsideLayer1"] == [], ident_all["outsideLayer1"]
+    im = [int(v) for v in ident_all["layer1Matrix"]["rgb-matrix"].split(",")]
+    assert len(im) == 9 and all(abs(v - (MATRIX_ONE if i in (0, 4, 8) else 0)) <= 8 for i, v in enumerate(im)), im
+    assert matrix_1024([[3, 0, 0], [0, 1, 0], [0, 0, -3]]) == "2048,0,0,0,1024,0,0,0,-2048", "clamped"
     # monochrome: luminance only → "mono" base, no colour-depth / WB keys
     x = identity()
     mono = np.repeat(luma(x)[..., None], 3, axis=-1)
     lm = analyse(mono, "mono")["layer1"]
     assert lm["color-mode"] == "mono" and "saturation" not in lm and "color-depth-red" not in lm, lm
+    assert "rgb-matrix" not in analyse(mono, "mono")["layer1Matrix"], "no matrix on mono"
     # strongly saturated, punchy look → vivid base, small residual sliders
     y = luma(x)[..., None]
     viv = np.clip(0.5 + ((y + (x - y) * 1.3) - 0.5) * 1.1, 0, 1)
@@ -312,6 +339,8 @@ def selftest():
     assert abs(l1["color-compensation-for-white-balance"]) <= 1, l1
     l2 = analyse(back, "synthetic")["layer2"]
     assert len(l2["curve96"]) == 96 and len(l2["matrix3x3"]) == 3
+    sm = [int(v) for v in analyse(back, "synthetic")["layer1Matrix"]["rgb-matrix"].split(",")]
+    assert sum(sm[0:3]) > sum(sm[6:9]), f"amber look: grey gets more red than blue {sm}"
     print("lut_fit selftest ok:", json.dumps(l1))
 
 

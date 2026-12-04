@@ -35,6 +35,26 @@ public final class RecipeExtras {
 
     public static String depthKey(String type) { return "color-depth-" + type; }
 
+    /** Group of the hardware colour matrix (07 G1), shown on its own page. */
+    public static final String G_MATRIX = "#matrix";
+    /** Group of the extra hardware keys (07 G2), shown on the "Advanced" page. */
+    public static final String G_HW = "#hw";
+    public static final String K_PRO_COLOR = "pro-color-mode";
+
+    /**
+     * Lens correction levels: wire key ↔ the type argument of get/setLensCorrectionLevel and
+     * getSupportedLensCorrections() ("lens-correction-values"), CameraEx.java a6000 3.21. The
+     * "-middle" variants are left out. Note Sony's spelling "distotion".
+     */
+    public static final String[][] LENS_LEVELS = {
+            {"lens-correction-shading-whole", "shading-w"},
+            {"lens-correction-shading-color-red", "shading-cr"},
+            {"lens-correction-shading-color-blue", "shading-cb"},
+            {"lens-correction-chroma-red", "chroma-r"},
+            {"lens-correction-chroma-blue", "chroma-b"},
+            {"lens-correction-distotion", "distotion"},
+    };
+
     public static final Def[] ALL = {
             new Def(K_EXPOSURE, "Exposure compensation", "Pozlama telafisi", true, null),
             new Def(K_MIN_SHUTTER, "ISO AUTO min. shutter", "ISO AUTO min. enstantane", true, null),
@@ -55,6 +75,20 @@ public final class RecipeExtras {
             new Def("pe-watercolor-effect-level", "Level", "Seviye", true, "watercolor"),
             new Def("pe-illust-effect-level", "Level", "Seviye", true, "illust"),
             new Def("pe-miniature-focus-area", "Focus area", "Netlik alanı", false, "miniature"),
+            // 07 G1: mode before the matrix (setRGBMatrix writes them in that order)
+            new Def(RgbMatrix.K_MODE, "Colour matrix", "Renk matrisi", false, G_MATRIX),
+            new Def(RgbMatrix.K_MATRIX, "Matrix", "Matris", false, G_MATRIX),
+            // 07 G2: each switch before its levels. ⚠ ranges and visible effect: first camera session
+            new Def("sharpness-gain-mode", "Sharpness gain", "Keskinlik kazancı", false, G_HW),
+            new Def("sharpness-gain", "Sharpness gain level", "Kazanç seviyesi", true, G_HW),
+            new Def("lens-correction", "Lens correction (custom)", "Lens düzeltme (özel)", false, G_HW),
+            new Def("lens-correction-shading-whole", "Corner shading", "Köşe karartma", true, G_HW),
+            new Def("lens-correction-shading-color-red", "Corner colour: red", "Köşe rengi: kırmızı", true, G_HW),
+            new Def("lens-correction-shading-color-blue", "Corner colour: blue", "Köşe rengi: mavi", true, G_HW),
+            new Def("lens-correction-chroma-red", "Colour fringing: red", "Renk saçağı: kırmızı", true, G_HW),
+            new Def("lens-correction-chroma-blue", "Colour fringing: blue", "Renk saçağı: mavi", true, G_HW),
+            new Def("lens-correction-distotion", "Distortion", "Distorsiyon", true, G_HW),
+            new Def(K_PRO_COLOR, "Pro colour mode", "Pro renk modu", false, G_HW),
     };
 
     public static Def find(String key) {
@@ -69,4 +103,6 @@ public final class RecipeExtras {
         for (Def d : ALL) if (effect.equals(d.effect)) l.add(d);
         return l;
     }
+    /** Members of a pseudo-group (G_MATRIX, G_HW): kept in the effect field, which no real effect name starts with '#'. */
+    public static java.util.List<Def> inGroup(String group) { return forEffect(group); }
 }

@@ -108,6 +108,11 @@ public final class ModeTests {
             return Recipe.fromMap(m);
         }
         public void applyRecipe(Recipe r) { write(r.toMap()); }
+        List<String> refused = new ArrayList<String>();
+        boolean wbShift;
+        public List<String> lastRefused() { return refused; }
+        public void setWbShiftKeys(boolean on) { wbShift = on && caps.wbShiftKeys; }
+        public boolean wbShiftKeys() { return wbShift; }
         public void takePicture(final ShotCallback cb) {
             log.add("shot t=" + clk.now() + " ev=" + p.get("exposure-compensation") + " ss=" + CameraMath.formatShutter(getShutterSpeed()) + " f=" + focus);
             inFlight = true;
@@ -236,6 +241,7 @@ public final class ModeTests {
         }
         public boolean keepOnExit() { return keep; }
         public void setKeepOnExit(boolean k) { keep = k; }
+        public void setWbShiftKeys(boolean on) { cam.setWbShiftKeys(on); }
 
         void keys(Action... as) { for (Action a : as) nav.handle(a); }
 
@@ -401,6 +407,29 @@ public final class ModeTests {
         ok(h.cam.touched.contains("auto-shutter-low-limit"), "SessionGuard will restore it");
     }
 
+    static void testMinShutterFollowsFocalLength() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.caps.autoShutterLowLimit = true;
+        h.cam.p.put("auto-shutter-low-limit", String.valueOf(CameraMath.MIN_SHUTTER_RAW[18]));
+        h.cam.focalRaw = 50;
+        h.keys(Action.ENTER);
+        h.select("Odağa göre min. enstantane");
+        h.keys(Action.RIGHT, Action.RIGHT, Action.RIGHT);   // Off → -2 → -1 → 1/(1.5·f)
+        eq("1/(1.5·f)", h.nav.top().selected().value(), "rule chosen");
+        eq(String.valueOf(CameraMath.MIN_SHUTTER_RAW[17]), h.cam.p.get("auto-shutter-low-limit"), "50 mm → 1/75 → 1/80");
+        h.cam.focalRaw = 200;
+        RecipeMode.onLensChanged(h);                        // zoom listener
+        eq(String.valueOf(CameraMath.MIN_SHUTTER_RAW[11]), h.cam.p.get("auto-shutter-low-limit"), "200 mm → 1/300 → 1/320");
+        h.cam.focalRaw = 0;
+        RecipeMode.onLensChanged(h);
+        eq(String.valueOf(CameraMath.MIN_SHUTTER_RAW[11]), h.cam.p.get("auto-shutter-low-limit"), "unknown focal: unchanged");
+        h.select("ISO AUTO min. enstantane");
+        h.keys(Action.RIGHT);
+        h.select("Odağa göre min. enstantane");
+        eq("Kapalı", h.nav.top().selected().value(), "hand-set limit ends the focal mode");
+        RecipeMode.focalStops = null;
+    }
+
     static void testMinShutterHiddenWhenUnsupported() throws Exception {
         TestHost h = new TestHost();
         h.keys(Action.ENTER);
@@ -464,6 +493,102 @@ public final class ModeTests {
         SequenceModes.startBracket(h, h.cam.caps);
         eq(false, h.lastDim, "bracket never dims");
         h.seq.stop();
+    }
+
+    static void testHolyGrailKeepsScreenOn() throws Exception {
+        TestHost h = new TestHost();
+        SequenceModes.dimScreen = true;
+        SequenceModes.ivHolyGrail = true;
+        SequenceModes.ivInterval = 6; SequenceModes.ivCount = 1;
+        SequenceModes.startInterval(h, h.cam.caps);
+        eq(false, h.lastDim, "not dimmed with Holy Grail");
+        ok(h.toasts.size() == 1 && h.toasts.get(0).contains("ekran açık"), "told why: " + h.toasts);
+        h.seq.stop();
+        SequenceModes.ivHolyGrail = false;
+        SequenceModes.startInterval(h, h.cam.caps);
+        eq(true, h.lastDim, "plain interval still dims");
+        h.seq.stop();
+        SequenceModes.dimScreen = false;
+    }
+
+    // ---------------------------------------------------------------- tests: 07 G1-G3 (recipe hardware)
+
+    static void hwCaps(MemCam c) {
+        c.caps.rgbMatrix = true;
+        c.caps.extraValues.put(pmca.superapp.core.RgbMatrix.K_MODE, Arrays.asList("false", "true"));
+        c.p.put(pmca.superapp.core.RgbMatrix.K_MODE, "false");
+        c.p.put(pmca.superapp.core.RgbMatrix.K_MATRIX, "0,0,0,0,0,0,0,0,0");
+        c.caps.extraValues.put("lens-correction", Arrays.asList("false", "true"));
+        c.caps.extraRanges.put("sharpness-gain", new Caps.Range(-7, 7));
+        c.p.put("lens-correction", "false");
+    }
+
+    static void testMatrixPresetAndCellByKeys() throws Exception {
+        TestHost h = new TestHost();
+        hwCaps(h.cam);
+        h.select("Recipe");
+        h.keys(Action.ENTER);
+        h.select("Renk matrisi");
+        h.keys(Action.ENTER);
+        eq("Renk matrisi", h.nav.top().title, "matrix page");
+        eq("Kapalı", h.nav.top().items.get(0).value(), "off at start (nine zeros = firmware default)");
+        h.select("Hazır ayar");
+        h.keys(Action.RIGHT);   // first preset after 'Neutral' (identity is shown while off)
+        eq("true", h.cam.p.get(pmca.superapp.core.RgbMatrix.K_MODE), "mode on");
+        eq(pmca.superapp.core.RgbMatrix.format(pmca.superapp.core.RgbMatrix.PRESETS[1].m), h.cam.p.get(pmca.superapp.core.RgbMatrix.K_MATRIX), "preset written");
+        h.select("Çıkış R ← G");
+        h.keys(Action.RIGHT);
+        eq(16, pmca.superapp.core.RgbMatrix.parse(h.cam.p.get(pmca.superapp.core.RgbMatrix.K_MATRIX))[1], "one cell, one step");
+        ok(h.nav.top().selected().hint().contains("griyi"), "row no longer neutral: " + h.nav.top().selected().hint());
+        h.select("Matris");
+        h.keys(Action.RIGHT);
+        eq("false", h.cam.p.get(pmca.superapp.core.RgbMatrix.K_MODE), "off again");
+        ok(h.cam.touched.contains(pmca.superapp.core.RgbMatrix.K_MATRIX), "through write(): restored on exit");
+    }
+
+    static void testHardwarePageListsOnlyReportedKeys() throws Exception {
+        TestHost h = new TestHost();
+        hwCaps(h.cam);
+        h.select("Recipe");
+        h.keys(Action.ENTER);
+        h.select("Gelişmiş (donanım)");
+        h.keys(Action.ENTER);
+        eq(2, h.nav.top().items.size(), "sharpness gain + lens correction only: " + h.nav.top().items.size());
+        h.select("Lens düzeltme (özel)");
+        eq("Kapalı", h.nav.top().selected().value(), "booleans read as on/off");
+        h.keys(Action.RIGHT);
+        eq("true", h.cam.p.get("lens-correction"), "written");
+    }
+
+    static void testHardwareItemsHiddenWithoutCaps() throws Exception {
+        TestHost h = new TestHost();
+        h.select("Recipe");
+        h.keys(Action.ENTER);
+        for (Menu.Item it : h.nav.top().items) {
+            ok(!it.label.equals("Renk matrisi") && !it.label.equals("Gelişmiş (donanım)") && !it.label.equals("WB kaydırma anahtarı"), "hidden: " + it.label);
+        }
+    }
+
+    static void testWbKeySetToggleRebuildsPage() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.caps.wbShiftKeys = true;
+        h.select("Recipe");
+        h.keys(Action.ENTER);
+        h.select("WB kaydırma anahtarı");
+        h.keys(Action.RIGHT);
+        ok(h.cam.wbShiftKeys(), "camera switched");
+        eq(pmca.superapp.ui.Strings.RECIPE, h.nav.top().title, "recipe page again");
+        eq(2, h.nav.depth(), "rebuilt in place, not stacked");
+    }
+
+    static void testRefusedKeyIsToasted() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.refused.add("contrast=3→2");
+        h.select("Recipe");
+        h.keys(Action.ENTER);
+        h.select("Kontrast");
+        h.keys(Action.RIGHT);
+        ok(h.toasts.size() > 0 && h.toasts.get(h.toasts.size() - 1).startsWith("Kamera almadı: contrast=3→2"), "toast: " + h.toasts);
     }
 
     static void testAstroRulesAndTransfer() throws Exception {

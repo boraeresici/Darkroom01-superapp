@@ -4,10 +4,14 @@ import pmca.superapp.camera.CameraMath;
 import pmca.superapp.camera.Caps;
 import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.core.Flat;
+import pmca.superapp.core.GreyCardWb;
 import pmca.superapp.core.ProfileStore;
 import pmca.superapp.core.Recipe;
 import pmca.superapp.core.RecipeExtras;
 import pmca.superapp.core.Recipes;
+import pmca.superapp.core.RecipeWriter;
+import pmca.superapp.core.RgbMatrix;
+import pmca.superapp.core.WbShift;
 import pmca.superapp.core.Sequencer;
 import pmca.superapp.core.SessionGuard;
 import pmca.superapp.ui.KeyMap;
@@ -276,6 +280,226 @@ public final class CoreTests {
     }
 
     // ---------------------------------------------------------------- SessionGuard
+
+    // ---------------------------------------------------------------- 07 G1-G3, WB key set
+
+    static void testRecipeWriterStagesStyleFirst() {
+        Map<String, String> kv = new LinkedHashMap<String, String>();
+        kv.put("contrast", "2"); kv.put("color-mode", "mono"); kv.put("saturation", "-1"); kv.put("picture-effect", "off");
+        List<Map<String, String>> st = RecipeWriter.stages(kv);
+        eq(Arrays.asList("color-mode", "picture-effect"), new ArrayList<String>(st.get(0).keySet()), "stage 1");
+        eq(Arrays.asList("contrast", "saturation"), new ArrayList<String>(st.get(1).keySet()), "stage 2 keeps order");
+    }
+
+    /** A body that resets the fine settings when the style changes: a single call would lose them. */
+    static void testRecipeWriterSurvivesStyleReset() {
+        final Map<String, String> body = new LinkedHashMap<String, String>();
+        body.put("color-mode", "standard"); body.put("contrast", "0"); body.put("sharpness", "0");
+        final List<Integer> calls = new ArrayList<Integer>();
+        RecipeWriter.Target t = new RecipeWriter.Target() {
+            public int write(Map<String, String> kv) {
+                calls.add(kv.size());
+                body.putAll(kv);
+                if (kv.containsKey("color-mode")) { body.put("contrast", "0"); body.put("sharpness", "0"); }
+                return kv.size();
+            }
+            public Map<String, String> read() { return body; }
+        };
+        Map<String, String> kv = new LinkedHashMap<String, String>();
+        kv.put("color-mode", "mono"); kv.put("contrast", "+2"); kv.put("sharpness", "-1");
+        List<String> refused = RecipeWriter.apply(kv, t);
+        eq(Arrays.asList(1, 2), calls, "two calls");
+        eq("+2", body.get("contrast"), "fine setting survived");
+        ok(refused.isEmpty(), "+2 equals 2: " + refused);
+    }
+
+    static void testRecipeWriterReportsRefused() {
+        Map<String, String> want = new LinkedHashMap<String, String>();
+        want.put("contrast", "3"); want.put("rgb-matrix", "1024, 0,0,0,1024,0,0,0,1024"); want.put("rgb-matrix-mode", "TRUE"); want.put("pro-color-mode", "x");
+        Map<String, String> got = Flat.split("contrast=2;rgb-matrix=1024,0,0,0,1024,0,0,0,1024;rgb-matrix-mode=true");
+        eq(Arrays.asList("contrast=3→2", "pro-color-mode=x→∅"), RecipeWriter.refused(want, got), "refused");
+    }
+
+    static void testWbShiftKeysRoundTrip() {
+        Map<String, String> kv = new LinkedHashMap<String, String>();
+        kv.put("whitebalance", "auto"); kv.put(Recipe.K_WB_AB, "3"); kv.put(Recipe.K_WB_GM, "-2"); kv.put("contrast", "1");
+        Map<String, String> s = WbShift.toShiftKeys(kv);
+        eq(Arrays.asList("whitebalance", WbShift.MODE, WbShift.LB, WbShift.CC, "contrast"), new ArrayList<String>(s.keySet()), "order");
+        eq("true", s.get(WbShift.MODE), "mode on");
+        eq("3", s.get(WbShift.LB), "A-B as is");
+        eq(String.valueOf(-2 * WbShift.CC_SIGN), s.get(WbShift.CC), "G-M sign");
+        Map<String, String> back = WbShift.fromShiftKeys(s);
+        eq("3", back.get(Recipe.K_WB_AB), "A-B back");
+        eq("-2", back.get(Recipe.K_WB_GM), "G-M back");
+        Map<String, String> off = WbShift.fromShiftKeys(Flat.split(WbShift.MODE + "=false;" + WbShift.LB + "=5;" + WbShift.CC + "=4"));
+        eq("0", off.get(Recipe.K_WB_AB), "mode off reads 0");
+    }
+
+    static void testCapsUseWbShiftKeysMirrorsGm() {
+        Caps c = new Caps();
+        c.wbLightAB = new Caps.Range(-7, 7); c.wbLightGM = new Caps.Range(-7, 7);
+        c.wbShiftKeys = true;
+        c.wbShiftLB = new Caps.Range(-9, 9); c.wbShiftCC = new Caps.Range(-4, 6);
+        c.useWbShiftKeys(true);
+        eq(-9, c.wbAB.min, "LB range");
+        eq(-6, c.wbGM.min, "CC mirrored min");
+        eq(4, c.wbGM.max, "CC mirrored max");
+        c.useWbShiftKeys(false);
+        eq(-7, c.wbGM.min, "back to light range");
+    }
+
+    static void testRgbMatrixParseClampPresets() {
+        eq(null, RgbMatrix.parse("1,2,3"), "too short");
+        eq(null, RgbMatrix.parse("1,2,3,4,5,6,7,8,x"), "not a number");
+        eq("1024,0,0,0,1024,0,0,0,1024", RgbMatrix.format(RgbMatrix.parse(" 1024,0,0,0,1024,0,0,0,1024")), "round trip");
+        eq(RgbMatrix.LIMIT, RgbMatrix.clamp(new int[]{9999, 0, 0, 0, 0, 0, 0, 0, -9999})[0], "clamp high");
+        for (RgbMatrix.Preset p : RgbMatrix.PRESETS) {
+            for (int i = 0; i < 9; i++) ok(Math.abs(p.m[i]) <= RgbMatrix.LIMIT, p.en + " in range");
+        }
+        for (double s : new double[]{0, 0.7, 1, 1.25, 2}) {
+            int[] m = RgbMatrix.saturation(s);
+            for (int r = 0; r < 3; r++) eq(RgbMatrix.ONE, RgbMatrix.rowSum(m, r), "grey stays grey s=" + s + " row " + r);
+        }
+        eq(RgbMatrix.format(RgbMatrix.IDENTITY), RgbMatrix.format(RgbMatrix.saturation(1)), "s=1 is identity");
+    }
+
+    static void testSanitizeMatrixAndHardwareKeys() {
+        Caps c = caps();
+        c.rgbMatrix = true;
+        c.extraValues.put(RgbMatrix.K_MODE, Arrays.asList("false", "true"));
+        c.extraRanges.put("sharpness-gain", new Caps.Range(-7, 7));
+        Recipe r = new Recipe();
+        r.setExtra(RgbMatrix.K_MODE, "true");
+        r.setExtra(RgbMatrix.K_MATRIX, "5000,0,0,0,1024,0,0,0,1024");
+        r.setExtra("sharpness-gain", 12);
+        r.setExtra("lens-correction-distotion", 3);   // body reports no range
+        List<String> w = new ArrayList<String>();
+        Recipe s = Recipes.sanitize(r, c, w);
+        eq("2048,0,0,0,1024,0,0,0,1024", s.extra.get(RgbMatrix.K_MATRIX), "matrix clamped");
+        eq("true", s.extra.get(RgbMatrix.K_MODE), "mode kept");
+        eq(7, s.extraInt("sharpness-gain"), "gain clamped");
+        eq(null, s.extra.get("lens-correction-distotion"), "unsupported level dropped");
+        c.rgbMatrix = false;
+        eq(null, Recipes.sanitize(r, c, new ArrayList<String>()).extra.get(RgbMatrix.K_MATRIX), "no matrix on this body");
+        r.setExtra(RgbMatrix.K_MATRIX, "1,2");
+        c.rgbMatrix = true;
+        eq(null, Recipes.sanitize(r, c, new ArrayList<String>()).extra.get(RgbMatrix.K_MATRIX), "bad matrix dropped");
+    }
+
+    static void testSessionRestoresMatrixKeys() throws Exception {
+        MemCam cam = new MemCam();
+        cam.p.put(RgbMatrix.K_MODE, "false"); cam.p.put(RgbMatrix.K_MATRIX, "0,0,0,0,0,0,0,0,0");
+        SessionGuard g = new SessionGuard(tmp("m.txt"));
+        g.begin(cam);
+        Map<String, String> w = new LinkedHashMap<String, String>();
+        w.put(RgbMatrix.K_MODE, "true"); w.put(RgbMatrix.K_MATRIX, "1080,0,0,0,1024,0,0,0,960");
+        cam.write(w);
+        g.noteWrites(cam);
+        eq(2, g.end(cam, false), "both restored");
+        eq("false", cam.p.get(RgbMatrix.K_MODE), "mode off again");
+        eq("0,0,0,0,0,0,0,0,0", cam.p.get(RgbMatrix.K_MATRIX), "matrix back");
+    }
+
+    static void testHandheldLimit() {
+        eq(1.0 / 75, CameraMath.handheldLimit(50, 1.5, 0), "1/(1.5·50)");
+        eq(1.0 / 300, CameraMath.handheldLimit(50, 1.5, 2), "+2 stops");
+        eq(0.0, CameraMath.handheldLimit(0, 1.5, 0), "unknown focal");
+        eq(CameraMath.MIN_SHUTTER_RAW[17], CameraMath.minShutterRawFor(1.0 / 75), "1/80 is the slowest not longer than 1/75");
+    }
+
+    // ---------------------------------------------------------------- SNTP offset (OM-Kamera, MIT)
+
+    /** A server whose clock is ahead of ours by 'ahead' ms, 'oneWay' ms away, 'proc' ms to answer. */
+    static byte[] sntpReply(byte[] req, long t1, long ahead, long oneWay, long proc, int stratum) {
+        byte[] r = new byte[48];
+        r[0] = 0x1C; r[1] = (byte) stratum;
+        System.arraycopy(req, 40, r, 24, 8);                      // originate = our transmit
+        pmca.superapp.core.Sntp.writeTs(r, 32, t1 + oneWay + ahead);
+        pmca.superapp.core.Sntp.writeTs(r, 40, t1 + oneWay + proc + ahead);
+        return r;
+    }
+
+    static void testSntpOffsetAndRoundTrip() {
+        long t1 = 1796310000123L;
+        byte[] req = pmca.superapp.core.Sntp.request(t1);
+        eq(t1, pmca.superapp.core.Sntp.readTs(req, 40), "timestamp round trip (ms)");
+        byte[] rep = sntpReply(req, t1, 93000, 40, 5, 2);
+        long t4 = t1 + 40 + 5 + 40;
+        pmca.superapp.core.Sntp.Result r = pmca.superapp.core.Sntp.parse(rep, t1, t4);
+        ok(Math.abs(r.offsetMs - 93000) <= 1, "offset " + r.offsetMs);
+        ok(Math.abs(r.rttMs - 80) <= 1, "rtt " + r.rttMs);
+        byte[] other = sntpReply(req, t1, 0, 40, 5, 2);
+        pmca.superapp.core.Sntp.writeTs(other, 24, t1 - 5000);   // answers an older request
+        for (Object[] bad : new Object[][]{{sntpReply(req, t1, 0, 40, 5, 0), "stratum 0"}, {other, "other request"},
+                {sntpReply(req, t1, 0, 3000, 5, 2), "slow"}}) {
+            try {
+                pmca.superapp.core.Sntp.parse((byte[]) bad[0], t1, bad[1].equals("slow") ? t1 + 6005 : t4);
+                throw new AssertionError("accepted: " + bad[1]);
+            } catch (IllegalArgumentException expected) {}
+        }
+    }
+
+    static void testOffsetWallClockKeepsZoneAndMarksSource() {
+        final pmca.superapp.core.WallTime cam = new pmca.superapp.core.WallTime(1000000L, 3 * 3600000, pmca.superapp.core.WallTime.SOURCE_CAMERA);
+        pmca.superapp.core.OffsetWallClock c = new pmca.superapp.core.OffsetWallClock(new pmca.superapp.core.WallClock() {
+            public pmca.superapp.core.WallTime now() { return cam; }
+        });
+        eq(pmca.superapp.core.WallTime.SOURCE_CAMERA, c.now().source, "uncorrected: camera");
+        c.setOffset(-61000);
+        eq(939000L, c.now().epochMs, "offset applied");
+        eq(3 * 3600000, c.now().utcOffsetMs, "zone kept");
+        eq(pmca.superapp.core.WallTime.SOURCE_NTP, c.now().source, "marked");
+        ok(c.now().fromCamera(), "still a real wall time");
+    }
+
+    // ---------------------------------------------------------------- 07 G6 grey card
+
+    /** Frame with a uniform grey card whose linear mean is (r, g, b); 8-bit sRGB like a live JPEG. */
+    static int[] card(int w, int h, double r, double g, double b) {
+        int[] f = new int[w * h];
+        int c = 0xFF000000 | (srgb(r) << 16) | (srgb(g) << 8) | srgb(b);
+        java.util.Arrays.fill(f, c);
+        return f;
+    }
+
+    static int srgb(double lin) {
+        double v = lin <= 0.0031308 ? 12.92 * lin : 1.055 * Math.pow(lin, 1 / 2.4) - 0.055;
+        return (int) Math.max(0, Math.min(255, Math.round(v * 255)));
+    }
+
+    /** A body whose real response is 1.6× the assumed amber-blue scale and 0.6× the G-M one. */
+    static int[] greyLoop(int sceneK, int sceneGm, int startK, int startGm) {
+        int k = startK, gm = startGm;
+        for (int round = 1; round <= 8; round++) {
+            double ab = (1e6 / sceneK - 1e6 / k) / (GreyCardWb.MIRED_PER_LN * 1.6);
+            double green = (gm - sceneGm) / (GreyCardWb.GM_PER_LN * 0.6);
+            double y = 0.18;
+            int[] f = card(64, 48, y * Math.exp(ab / 2), y * Math.exp(green), y * Math.exp(-ab / 2));
+            GreyCardWb.Patch p = GreyCardWb.measure(f, 64, 48);
+            ok(p.problem == null, "usable patch: " + p.problem);
+            GreyCardWb.Step s = GreyCardWb.next(k, gm, p, 2500, 9900, 100, -7, 7);
+            if (s.done || GreyCardWb.stuck(k, gm, s)) return new int[]{k, gm, round};
+            k = s.kelvin; gm = s.gm;
+        }
+        return new int[]{k, gm, 99};
+    }
+
+    static void testGreyCardConvergesUnderTungstenAndShade() {
+        int[] t = greyLoop(3200, 0, 5500, 0);
+        ok(Math.abs(t[0] - 3200) <= 200 && t[2] <= 6, "tungsten: " + Arrays.toString(t));
+        int[] s = greyLoop(7500, 2, 5500, 0);
+        ok(Math.abs(s[0] - 7500) <= 400 && Math.abs(s[1] - 2) <= 1 && s[2] <= 6, "shade + green: " + Arrays.toString(s));
+        int[] n = greyLoop(5500, 0, 5500, 0);
+        eq(1, n[2], "already neutral: one round");
+    }
+
+    static void testGreyCardRejectsBadPatches() {
+        ok(GreyCardWb.measure(card(40, 40, 1, 1, 1), 40, 40).problem != null, "clipped");
+        ok(GreyCardWb.measure(card(40, 40, 0.005, 0.005, 0.005), 40, 40).problem != null, "too dark");
+        ok(GreyCardWb.measure(card(40, 40, 0.4, 0.05, 0.05), 40, 40).problem != null, "red object, not grey");
+        GreyCardWb.Step st = GreyCardWb.next(9900, 0, GreyCardWb.measure(card(40, 40, 0.1, 0.18, 0.3), 40, 40), 2500, 9900, 100, -7, 7);
+        ok(st.kelvin == 9900, "clamped to the range");
+    }
 
     /** In-memory stand-in for a backend. */
     static final class MemCam implements SessionGuard.Writer {

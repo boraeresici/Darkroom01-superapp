@@ -33,6 +33,28 @@ public final class Caps {
     /** Allowed values of string RecipeExtras (effect options), by wire key. Absent = unsupported. */
     public java.util.Map<String, List<String>> extraValues = new java.util.LinkedHashMap<String, List<String>>();
 
+    /** "white-balance-shift-*" key set present (isWhiteBalanceShiftModeSupported), and its ranges (WbShift). */
+    public boolean wbShiftKeys;
+    public Range wbShiftLB = Range.NONE, wbShiftCC = Range.NONE;
+    /** Ranges of the light-balance key set, kept so the WB method can be switched back. */
+    public Range wbLightAB = Range.NONE, wbLightGM = Range.NONE;
+    /** Hardware colour matrix (isRGBMatrixSupported, 07 G1). */
+    public boolean rgbMatrix;
+
+    /**
+     * Points wbAB / wbGM at the ranges of the chosen WB shift key set (WbShift). The G-M range is
+     * mirrored for the shift set because its sign is flipped (WbShift.CC_SIGN).
+     */
+    public void useWbShiftKeys(boolean shift) {
+        if (shift && wbShiftKeys) {
+            wbAB = wbShiftLB;
+            wbGM = wbShiftCC.ok() ? new Range(-wbShiftCC.max, -wbShiftCC.min) : wbShiftCC;
+        } else {
+            wbAB = wbLightAB;
+            wbGM = wbLightGM;
+        }
+    }
+
     // Sequences
     /** focusShift may be used: the body reports it AND BodyQuirks allows it (never on a6000). */
     public boolean focusShift;

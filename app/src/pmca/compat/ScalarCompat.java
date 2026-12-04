@@ -189,6 +189,11 @@ public final class ScalarCompat {
         return supportedList(pm, "getSupportedIntervalRecTime");
     }
 
+    /** a6500: ParametersModifier.getSupportedProColorModes ("pro-color-mode-values"); empty on a6000. Not in the common stub. */
+    public static List<Object> supportedProColorModes(CameraEx.ParametersModifier pm) {
+        return supportedList(pm, "getSupportedProColorModes");
+    }
+
     /** a6500 reports "ui.bulb.supported"; absent on a6000, where BULB exists, so default true. */
     public static boolean bulbSupported() { return propInt("ui.bulb.supported", 1) != 0; }
 
