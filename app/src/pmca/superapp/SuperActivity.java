@@ -162,6 +162,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
             toast(Lang.t("Camera could not open: ", "Kamera açılamadı: ") + e.getMessage());
             return;
         }
+        try { cam.setWbShiftKeys(prefs.getBoolean("wbShiftKeys", false)); } catch (RuntimeException e) { Log.w(TAG, "wbShiftKeys: " + e); }
         int recovered = guard.recoverCrashedSession(writer());
         guard.begin(writer());
         if (recovered > 0) toast(Lang.t("Previous session restored (", "Önceki oturum geri yüklendi (") + recovered + Lang.t(" settings)", " ayar)"));
@@ -482,6 +483,11 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     public boolean keepOnExit() { return prefs.getBoolean("keep", false); }
 
     public void setKeepOnExit(boolean keep) { prefs.edit().putBoolean("keep", keep).commit(); }
+
+    public void setWbShiftKeys(boolean shiftKeys) {
+        prefs.edit().putBoolean("wbShiftKeys", shiftKeys).commit();
+        if (cam != null) cam.setWbShiftKeys(shiftKeys);
+    }
 
     // ---------------------------------------------------------------- display settings (Modes.display)
 

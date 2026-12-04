@@ -13,6 +13,9 @@ import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.core.Flat;
 import pmca.superapp.core.Recipe;
 import pmca.superapp.core.RecipeExtras;
+import pmca.superapp.core.RecipeWriter;
+import pmca.superapp.core.RgbMatrix;
+import pmca.superapp.core.WbShift;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -41,6 +44,8 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
     private final Set<String> touched = new HashSet<String>();
     private CameraEx cam;
     private Caps caps;
+    private boolean wbShift;
+    private List<String> refused = new ArrayList<String>();
     private CameraEx.AutoPictureReviewControl review;
     private int reviewTimeOrig = -1;
     private ShotCallback pendingShot;
@@ -161,6 +166,7 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
 
     public Recipe readRecipe() {
         Map<String, String> all = Flat.split(flatten());
+        if (wbShift) all = WbShift.fromShiftKeys(all);
         Map<String, String> m = new LinkedHashMap<String, String>();
         for (String k : Recipe.KEYS) if (all.containsKey(k)) m.put(k, all.get(k));
         return Recipe.fromMap(m);
@@ -191,8 +197,23 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
         Map<String, String> ordered = new LinkedHashMap<String, String>();
         for (String k : Recipe.KEYS) if (set.containsKey(k)) ordered.put(k, set.get(k));
         for (String k : set.keySet()) if (!ordered.containsKey(k)) ordered.put(k, set.get(k));
-        write(ordered);
+        if (wbShift) ordered = WbShift.toShiftKeys(ordered);
+        // Style first, fine settings after, then read back (07 G3).
+        refused = RecipeWriter.apply(ordered, new RecipeWriter.Target() {
+            public int write(Map<String, String> kv) { return SonyBackend.this.write(kv); }
+            public Map<String, String> read() { return Flat.split(flatten()); }
+        });
+        if (!refused.isEmpty()) Log.w(TAG, "recipe keys not taken: " + refused);
     }
+
+    public List<String> lastRefused() { return refused; }
+
+    public void setWbShiftKeys(boolean shiftKeys) {
+        wbShift = shiftKeys && caps != null && caps.wbShiftKeys;
+        if (caps != null) caps.useWbShiftKeys(wbShift);
+    }
+
+    public boolean wbShiftKeys() { return wbShift; }
 
     // ---------------------------------------------------------------- shooting
 
@@ -380,8 +401,15 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
         try { c.contrast = new Caps.Range(pm.getMinContrast(), pm.getMaxContrast()); } catch (RuntimeException ignored) {}
         try { c.saturation = new Caps.Range(pm.getMinSaturation(), pm.getMaxSaturation()); } catch (RuntimeException ignored) {}
         try { c.sharpness = new Caps.Range(pm.getMinSharpness(), pm.getMaxSharpness()); } catch (RuntimeException ignored) {}
-        try { c.wbAB = new Caps.Range(pm.getMinLightBalanceForWhiteBalance(), pm.getMaxLightBalanceForWhiteBalance()); } catch (RuntimeException ignored) {}
-        try { c.wbGM = new Caps.Range(pm.getMinColorCompensationForWhiteBalance(), pm.getMaxColorCompensationForWhiteBalance()); } catch (RuntimeException ignored) {}
+        try { c.wbLightAB = new Caps.Range(pm.getMinLightBalanceForWhiteBalance(), pm.getMaxLightBalanceForWhiteBalance()); } catch (RuntimeException ignored) {}
+        try { c.wbLightGM = new Caps.Range(pm.getMinColorCompensationForWhiteBalance(), pm.getMaxColorCompensationForWhiteBalance()); } catch (RuntimeException ignored) {}
+        try {
+            c.wbShiftKeys = pm.isWhiteBalanceShiftModeSupported();
+            c.wbShiftLB = new Caps.Range(pm.getMinWhiteBalanceShiftLB(), pm.getMaxWhiteBalanceShiftLB());
+            c.wbShiftCC = new Caps.Range(pm.getMinWhiteBalanceShiftCC(), pm.getMaxWhiteBalanceShiftCC());
+        } catch (RuntimeException ignored) {}
+        if (c.wbShiftKeys && !c.wbShiftLB.ok()) c.wbShiftKeys = false;
+        c.useWbShiftKeys(false); // the activity switches after open, from the saved setting
         try { c.colorTemp = new Caps.Range(pm.getMinColorTemperatureForWhiteBalance(), pm.getMaxColorTemperatureForWhiteBalance()); } catch (RuntimeException ignored) {}
         try { c.droLevel = new Caps.Range(1, pm.getMaxDROLevel()); } catch (RuntimeException ignored) {}
         try {
@@ -402,6 +430,7 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
             }
         } catch (RuntimeException ignored) {}
         readExtraCaps(c, pm);
+        readHardwareCaps(c, pm);
         try { c.autoShutterLowLimit = pm.isSupportedAutoShutterSpeedLowLimit(); } catch (RuntimeException ignored) {}
         try {
             List<Camera.Size> sizes = p.getSupportedPictureSizes();
@@ -435,6 +464,39 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
         // Drop ranges the body reports as empty (0..0 or min > max).
         java.util.Iterator<Map.Entry<String, Caps.Range>> it = c.extraRanges.entrySet().iterator();
         while (it.hasNext()) if (!it.next().getValue().ok()) it.remove();
+    }
+
+    private static final List<String> OFF_ON = java.util.Arrays.asList("false", "true");
+
+    /** 07 G1 / G2: colour matrix, sharpness gain, lens correction levels, a6500 Pro colour. Each gated on its own. */
+    private static void readHardwareCaps(Caps c, CameraEx.ParametersModifier pm) {
+        try { c.rgbMatrix = pm.isRGBMatrixSupported(); } catch (RuntimeException ignored) {}
+        if (c.rgbMatrix) c.extraValues.put(RgbMatrix.K_MODE, OFF_ON);
+        try {
+            if (pm.isSharpnessGainModeSupported()) {
+                c.extraValues.put("sharpness-gain-mode", OFF_ON);
+                Caps.Range r = new Caps.Range(pm.getMinSharpnessGain(), pm.getMaxSharpnessGain());
+                if (r.ok()) c.extraRanges.put("sharpness-gain", r);
+            }
+        } catch (RuntimeException ignored) {}
+        try {
+            List<String> types = strings(pm.getSupportedLensCorrections());
+            if (!types.isEmpty()) {
+                c.extraValues.put("lens-correction", OFF_ON);
+                for (String[] kt : RecipeExtras.LENS_LEVELS) {
+                    if (!types.contains(kt[1])) continue;
+                    try {
+                        Caps.Range r = new Caps.Range(pm.getMinLensCorrectionLevel(kt[1]), pm.getMaxLensCorrectionLevel(kt[1]));
+                        if (r.ok()) c.extraRanges.put(kt[0], r);
+                    } catch (RuntimeException ignored) {}
+                }
+            }
+        } catch (RuntimeException ignored) {}
+        // a6500 only, not in the common stub: reflection
+        try {
+            List<String> pro = strings(ScalarCompat.supportedProColorModes(pm));
+            if (!pro.isEmpty()) c.extraValues.put(RecipeExtras.K_PRO_COLOR, pro);
+        } catch (RuntimeException ignored) {}
     }
 
     private static void putList(Caps c, String key, CameraEx.ParametersModifier pm, int which) {

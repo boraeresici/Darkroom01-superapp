@@ -43,5 +43,11 @@ public interface Host {
 
     boolean keepOnExit();
 
+    /**
+     * WB shift key set (README ⚠5): true = "white-balance-shift-*" keys, false = the light-balance /
+     * colour-compensation keys. Stored, and passed to the camera at once and after every open.
+     */
+    void setWbShiftKeys(boolean shiftKeys);
+
     void setKeepOnExit(boolean keep);
 }

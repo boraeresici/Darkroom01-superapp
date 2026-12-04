@@ -8,6 +8,9 @@ import android.view.SurfaceHolder;
 import pmca.superapp.core.Flat;
 import pmca.superapp.core.Recipe;
 import pmca.superapp.core.RecipeExtras;
+import pmca.superapp.core.RecipeWriter;
+import pmca.superapp.core.RgbMatrix;
+import pmca.superapp.core.WbShift;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -40,6 +43,8 @@ public final class FakeBackend implements CameraBackend {
     private ShotCallback bulbCb;
     private Runnable intervalTick;
     public int failEvery = 0;
+    private boolean wbShift;
+    private java.util.List<String> refused = new java.util.ArrayList<String>();
 
     public FakeBackend() {
         params.put("color-mode", "standard");
@@ -72,6 +77,16 @@ public final class FakeBackend implements CameraBackend {
         params.put("pe-watercolor-effect-level", "2");
         params.put("pe-illust-effect-level", "2");
         params.put("pe-miniature-focus-area", "auto");
+        // 07 G1 / G2 / WB shift keys, firmware defaults (setRGBMatrix(null) writes mode=false + nine zeros)
+        params.put(RgbMatrix.K_MODE, "false");
+        params.put(RgbMatrix.K_MATRIX, "0,0,0,0,0,0,0,0,0");
+        params.put(WbShift.MODE, "false");
+        params.put(WbShift.LB, "0");
+        params.put(WbShift.CC, "0");
+        params.put("sharpness-gain-mode", "false");
+        params.put("sharpness-gain", "0");
+        params.put("lens-correction", "false");
+        for (String[] kt : RecipeExtras.LENS_LEVELS) params.put(kt[0], "0");
         params.put("max-contrast", "3");
         params.put("min-contrast", "-3");
 
@@ -88,8 +103,18 @@ public final class FakeBackend implements CameraBackend {
         caps.contrast = new Caps.Range(-3, 3);
         caps.saturation = new Caps.Range(-3, 3);
         caps.sharpness = new Caps.Range(-3, 3);
-        caps.wbAB = new Caps.Range(-7, 7);
-        caps.wbGM = new Caps.Range(-7, 7);
+        caps.wbLightAB = new Caps.Range(-7, 7);
+        caps.wbLightGM = new Caps.Range(-7, 7);
+        caps.wbShiftKeys = true;
+        caps.wbShiftLB = new Caps.Range(-7, 7);
+        caps.wbShiftCC = new Caps.Range(-7, 7);
+        caps.useWbShiftKeys(false);
+        caps.rgbMatrix = true;
+        caps.extraValues.put(RgbMatrix.K_MODE, Arrays.asList("false", "true"));
+        caps.extraValues.put("sharpness-gain-mode", Arrays.asList("false", "true"));
+        caps.extraRanges.put("sharpness-gain", new Caps.Range(-7, 7));
+        caps.extraValues.put("lens-correction", Arrays.asList("false", "true"));
+        for (String[] kt : RecipeExtras.LENS_LEVELS) caps.extraRanges.put(kt[0], new Caps.Range(-16, 16));
         caps.colorTemp = new Caps.Range(2500, 9900);
         caps.droLevel = new Caps.Range(1, 5);
         for (String t : RecipeExtras.DEPTH_TYPES) caps.extraRanges.put(RecipeExtras.depthKey(t), new Caps.Range(-7, 7));
@@ -118,6 +143,8 @@ public final class FakeBackend implements CameraBackend {
         caps.builtinInterval = true;
         caps.builtinIntervalMs.addAll(Arrays.asList(1000, 2000, 5000, 10000, 30000, 60000));
         caps.silentShutter = true;
+        caps.extraValues.put(RecipeExtras.K_PRO_COLOR, Arrays.asList("off", "fake-pro")); // real values: first a6500 session
+        params.put(RecipeExtras.K_PRO_COLOR, "off");
         return this;
     }
 
@@ -153,12 +180,46 @@ public final class FakeBackend implements CameraBackend {
     public Set<String> touchedKeys() { return touched; }
 
     public Recipe readRecipe() {
+        Map<String, String> all = wbShift ? WbShift.fromShiftKeys(params) : params;
         Map<String, String> m = new LinkedHashMap<String, String>();
-        for (String k : Recipe.KEYS) if (params.containsKey(k)) m.put(k, params.get(k));
+        for (String k : Recipe.KEYS) if (all.containsKey(k)) m.put(k, all.get(k));
         return Recipe.fromMap(m);
     }
 
-    public void applyRecipe(Recipe r) { write(r.toMap()); }
+    /**
+     * Same path as SonyBackend: WB key translation, two stages, read-back. With
+     * {@link #resetOnStyleChange} a call that carries a style key resets the fine settings after it,
+     * the body behaviour 07 G3 guards against (⚠ unverified on a real body).
+     */
+    public void applyRecipe(Recipe r) {
+        Map<String, String> kv = r.toMap();
+        if (wbShift) kv = WbShift.toShiftKeys(kv);
+        refused = RecipeWriter.apply(kv, new RecipeWriter.Target() {
+            public int write(Map<String, String> stage) {
+                int n = FakeBackend.this.write(stage);
+                if (resetOnStyleChange) for (String k : stage.keySet()) if (RecipeWriter.isStage1(k)) { resetFine(); break; }
+                return n;
+            }
+            public Map<String, String> read() { return new LinkedHashMap<String, String>(params); }
+        });
+    }
+
+    /** Off by default: whether a real body does this is still ⚠ (07 G3). Tests turn it on. */
+    public boolean resetOnStyleChange;
+
+    private void resetFine() {
+        for (String k : new String[]{"contrast", "saturation", "sharpness"}) params.put(k, "0");
+        Log.i(TAG, "style changed: contrast/saturation/sharpness reset");
+    }
+
+    public java.util.List<String> lastRefused() { return refused; }
+
+    public void setWbShiftKeys(boolean shiftKeys) {
+        wbShift = shiftKeys && caps.wbShiftKeys;
+        caps.useWbShiftKeys(wbShift);
+    }
+
+    public boolean wbShiftKeys() { return wbShift; }
 
     public void takePicture(final ShotCallback cb) {
         check();

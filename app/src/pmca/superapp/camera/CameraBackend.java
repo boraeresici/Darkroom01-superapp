@@ -79,6 +79,20 @@ public interface CameraBackend {
     /** Applies every non-null field of the recipe in one setParameters call. */
     void applyRecipe(Recipe r);
 
+    /**
+     * Keys of the last applyRecipe that did not stick, as "key=wanted→got" (RecipeWriter read-back).
+     * Empty when everything was taken.
+     */
+    java.util.List<String> lastRefused();
+
+    /**
+     * WB shift key set (core/WbShift, README ⚠5): false = light-balance / color-compensation keys,
+     * true = white-balance-shift-* keys (only if Caps.wbShiftKeys). Also switches Caps.wbAB / wbGM.
+     */
+    void setWbShiftKeys(boolean shiftKeys);
+
+    boolean wbShiftKeys();
+
     // ---------------------------------------------------------------- shooting
 
     /** One picture (press and release). The callback fires once. */

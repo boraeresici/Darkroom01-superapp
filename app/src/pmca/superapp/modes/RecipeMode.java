@@ -6,6 +6,7 @@ import pmca.superapp.core.Recipe;
 import pmca.superapp.camera.CameraMath;
 import pmca.superapp.core.RecipeExtras;
 import pmca.superapp.core.Recipes;
+import pmca.superapp.core.RgbMatrix;
 import pmca.superapp.ui.Menu;
 import pmca.superapp.ui.Strings;
 
@@ -53,6 +54,18 @@ public final class RecipeMode {
                         apply(h, r, cur);
                     } }) {
                 @Override public String hint() { return Lang.t("Sets white balance to 'color-temp'", "Beyaz dengesini 'color-temp' yapar"); }
+            });
+        }
+        if (c.wbShiftKeys) {
+            p.add(new Menu.ToggleItem(Lang.t("WB shift keys", "WB kaydırma anahtarı"), "shift", "light-balance", new Menu.Toggle() {
+                public boolean get() { return h.camera().wbShiftKeys(); }
+                public void set(boolean v) {
+                    h.setWbShiftKeys(v);
+                    h.pop();          // ranges may differ between the two key sets: rebuild the page
+                    h.push(page(h));
+                }
+            }) {
+                @Override public String hint() { return Lang.t("Which firmware keys carry A-B / G-M (open question, compare on the body)", "A-B / G-M hangi firmware anahtarıyla yazılır (açık soru, gövdede karşılaştır)"); }
             });
         }
         if (c.wbAB.ok()) p.add(intItem(h, cur, Lang.t("WB shift A-B", "WB kaydırma A-B"), c.wbAB, Recipe.K_WB_AB));
@@ -108,6 +121,18 @@ public final class RecipeMode {
             }));
         }
 
+        if (c.rgbMatrix) {
+            p.add(new Menu.ActionItem(Lang.t("Colour matrix", "Renk matrisi"), Lang.t("Hardware 3×3 RGB mix, applied in the camera", "Donanım 3×3 RGB karışımı, kamerada uygulanır"), new Runnable() {
+                public void run() { h.push(matrixPage(h, cur)); }
+            }));
+        }
+        final List<RecipeExtras.Def> hw = supportedDefs(c, RecipeExtras.inGroup(RecipeExtras.G_HW));
+        if (!hw.isEmpty()) {
+            p.add(new Menu.ActionItem(Lang.t("Advanced (hardware)", "Gelişmiş (donanım)"), Lang.t("Sharpness gain, lens correction, Pro Color", "Keskinlik kazancı, lens düzeltme, Pro Color"), new Runnable() {
+                public void run() { h.push(extrasPage(h, cur, Lang.t("Advanced (hardware)", "Gelişmiş (donanım)"), hw)); }
+            }));
+        }
+
         p.add(new Menu.ActionItem(Lang.t("Save as profile", "Profil olarak kaydet"), Lang.t("The current settings become a new profile", "Şu anki ayarlar yeni profil olur"), new Runnable() {
             public void run() {
                 String name = h.profiles().nextName(Lang.t("Profile", "Profil"));
@@ -135,7 +160,10 @@ public final class RecipeMode {
         }
         h.settingsWritten();
         if (cur != null) cur[0] = h.camera().readRecipe();
-        if (!warn.isEmpty()) h.toast(warn.get(0));
+        List<String> refused = h.camera().lastRefused();
+        if (refused != null && !refused.isEmpty()) {
+            h.toast(Lang.t("Not taken: ", "Kamera almadı: ") + refused.get(0) + (refused.size() > 1 ? " (+" + (refused.size() - 1) + ")" : ""));
+        } else if (!warn.isEmpty()) h.toast(warn.get(0));
         h.refresh();
     }
 
@@ -179,6 +207,70 @@ public final class RecipeMode {
         return p;
     }
 
+    // ---------------------------------------------------------------- colour matrix (07 G1)
+
+    static int[] matrixOf(Recipe r) {
+        int[] m = RgbMatrix.parse(r.extra.get(RgbMatrix.K_MATRIX));
+        return m == null || isZero(m) ? RgbMatrix.IDENTITY.clone() : m; // nine zeros = firmware default "off"
+    }
+
+    private static boolean isZero(int[] m) {
+        for (int v : m) if (v != 0) return false;
+        return true;
+    }
+
+    static boolean matrixOn(Recipe r) { return "true".equalsIgnoreCase(r.extra.get(RgbMatrix.K_MODE)); }
+
+    /** Writes mode + matrix together (mode first: Recipe keeps RecipeExtras order). */
+    static void writeMatrix(Host h, Recipe[] cur, boolean on, int[] m) {
+        Recipe x = new Recipe();
+        x.setExtra(RgbMatrix.K_MODE, on ? "true" : "false");
+        x.setExtra(RgbMatrix.K_MATRIX, RgbMatrix.format(m));
+        apply(h, x, cur);
+    }
+
+    static Menu.Page matrixPage(final Host h, final Recipe[] cur) {
+        Menu.Page p = new Menu.Page(Lang.t("Colour matrix", "Renk matrisi")) {
+            @Override public void onShow() { cur[0] = h.camera().readRecipe(); }
+        };
+        p.add(new Menu.ToggleItem(Lang.t("Matrix", "Matris"), Lang.t("On", "Açık"), Lang.t("Off", "Kapalı"), new Menu.Toggle() {
+            public boolean get() { return matrixOn(cur[0]); }
+            public void set(boolean v) { writeMatrix(h, cur, v, matrixOf(cur[0])); }
+        }) {
+            @Override public String hint() { return Lang.t("⚠ Order against Creative Style / Picture Effect: verify on the body", "⚠ Creative Style / Picture Effect ile sırası: gövdede doğrulanacak"); }
+        });
+        p.add(new Menu.ChoiceItem(Lang.t("Preset", "Hazır ayar"), new Menu.Choices() {
+            public int size() { return RgbMatrix.PRESETS.length; }
+            public String label(int i) { return RgbMatrix.PRESETS[i].label(); }
+            public int current() {
+                String now = RgbMatrix.format(matrixOf(cur[0]));
+                for (int i = 0; i < RgbMatrix.PRESETS.length; i++) if (RgbMatrix.format(RgbMatrix.PRESETS[i].m).equals(now)) return i;
+                return -1;
+            }
+            public void choose(int i) { writeMatrix(h, cur, true, RgbMatrix.PRESETS[i].m.clone()); }
+        }));
+        final String[] rgb = {"R", "G", "B"};
+        for (int i = 0; i < 9; i++) {
+            final int cell = i;
+            String label = Lang.t("Out ", "Çıkış ") + rgb[i / 3] + " ← " + rgb[i % 3];
+            p.add(new Menu.IntItem(label, -RgbMatrix.LIMIT, RgbMatrix.LIMIT, 16, null,
+                    new Menu.IntGetter() { public int get() { return matrixOf(cur[0])[cell]; } },
+                    new Menu.IntSetter() { public void set(int v) {
+                        int[] m = matrixOf(cur[0]);
+                        m[cell] = v;
+                        writeMatrix(h, cur, true, m);
+                    } }) {
+                @Override public String value() { return String.format("%.3f", matrixOf(cur[0])[cell] / (float) RgbMatrix.ONE); }
+                @Override public String hint() {
+                    int row = cell / 3, sum = RgbMatrix.rowSum(matrixOf(cur[0]), row);
+                    return sum == RgbMatrix.ONE ? Lang.t("Row sums to 1.0: grey stays grey", "Satır toplamı 1.0: gri gri kalır")
+                            : Lang.t("Row sum ", "Satır toplamı ") + String.format("%.3f", sum / (float) RgbMatrix.ONE) + Lang.t(": tints greys", ": griyi renklendirir");
+                }
+            });
+        }
+        return p;
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private interface Getter { String get(); void set(String v); }
@@ -186,7 +278,7 @@ public final class RecipeMode {
     private static Menu.Choices list(final List<String> values, final Getter g) {
         return new Menu.Choices() {
             public int size() { return values.size(); }
-            public String label(int i) { return values.get(i); }
+            public String label(int i) { return onOff(values.get(i)); }
             public int current() { return values.indexOf(g.get()); }
             public void choose(int i) { g.set(values.get(i)); }
         };
@@ -208,4 +300,11 @@ public final class RecipeMode {
     }
 
     static int nz(Integer v, int def) { return v == null ? def : v; }
+
+    /** Firmware booleans read as On / Off; every other value as is. */
+    static String onOff(String v) {
+        if ("true".equalsIgnoreCase(v)) return Lang.t("On", "Açık");
+        if ("false".equalsIgnoreCase(v)) return Lang.t("Off", "Kapalı");
+        return v;
+    }
 }

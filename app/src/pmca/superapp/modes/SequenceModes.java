@@ -171,6 +171,10 @@ final class SequenceModes {
             return;
         }
         final boolean holy = ivHolyGrail;
+        // ⚠ The meter (live-view histogram / EV) may stop while the display output is off, and the
+        // ramp would then freeze: Holy Grail runs with the screen on until a body shows otherwise.
+        final boolean dim = dimScreen && !holy;
+        if (dimScreen && holy) h.toast(Lang.t("Holy Grail needs the live meter: screen stays on", "Holy Grail canlı ölçüme ihtiyaç duyar: ekran açık kalır"));
         final int atMin = ivAtMin;
         final int per = holy ? 3 : 2; // wait, [ramp], shoot
         // The wait step may last until the start time (up to a day) or a LENR-raised interval.
@@ -227,7 +231,7 @@ final class SequenceModes {
                 if (lenrTurnedOff) cam.setLongExposureNr(true);
                 if (log != null) log.flush();
             }
-        }, timeout, dimScreen);
+        }, timeout, dim);
     }
 
     /** Local wall-clock ms since midnight (camera RTC on a body). */

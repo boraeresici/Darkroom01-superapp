@@ -135,7 +135,12 @@ public final class Recipes {
         for (RecipeExtras.Def d : RecipeExtras.ALL) {
             String v = r.extra.get(d.key);
             if (v == null) continue;
-            if (d.key.equals(RecipeExtras.K_MIN_SHUTTER)) {
+            if (d.key.equals(RgbMatrix.K_MATRIX)) {
+                int[] m = RgbMatrix.parse(v);
+                if (!c.rgbMatrix) r.setExtra(d.key, drop(d.label(), warnings));
+                else if (m == null) r.setExtra(d.key, drop(d.label() + " '" + v + "'", warnings));
+                else r.setExtra(d.key, RgbMatrix.format(RgbMatrix.clamp(m)));
+            } else if (d.key.equals(RecipeExtras.K_MIN_SHUTTER)) {
                 Integer raw = r.extraInt(d.key);
                 int i = raw == null ? -1 : pmca.superapp.camera.CameraMath.minShutterIndex(raw);
                 r.setExtra(d.key, !c.autoShutterLowLimit || i < 0 ? drop(d.label(), warnings)
