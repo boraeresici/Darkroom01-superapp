@@ -11,7 +11,7 @@ import pmca.superapp.core.Lang;
 public final class Strings {
     private Strings() {}
 
-    public static final String APP = "Darkroom";
+    public static final String APP = "Darkroom[01]";
     public static String HINT_NAV, RUNNING_HINT;
     public static String MODES, RECIPE, PROFILES, INTERVAL, FOCUS, BRACKET, BULB, DISPLAY, CLEAN_HDMI,
             DIM_SCREEN, ASTRO, LEVEL, SETTINGS, DEBUG, ABOUT, EXIT, BACK_TO_LIVE, LANGUAGE;

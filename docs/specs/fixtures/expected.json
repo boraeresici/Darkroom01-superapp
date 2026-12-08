@@ -1,0 +1,104 @@
+{
+  "spec": 1,
+  "rolls": [
+    {
+      "roll_id": "R0001",
+      "open": false,
+      "film": "Portrait, warm",
+      "push": 1,
+      "iso": 800,
+      "frames": 12,
+      "shot": 6,
+      "start": "2026-12-08T14:02",
+      "end": "2026-12-08T15:00",
+      "ended": "early",
+      "viewed": 2,
+      "edited": true,
+      "files": [
+        "100MSDCF/DSC09997",
+        "100MSDCF/DSC09998",
+        "100MSDCF/DSC09999",
+        "101MSDCF/DSC00001",
+        "101MSDCF/DSC00002",
+        "101MSDCF/DSC00003"
+      ],
+      "pairs": {
+        "both": 3,
+        "jpeg_only": 2,
+        "raw_only": 1
+      },
+      "flags": {
+        "1": "ok",
+        "3": "ng"
+      }
+    },
+    {
+      "roll_id": "R0002",
+      "open": false,
+      "film": "Mono",
+      "push": 0,
+      "iso": null,
+      "frames": 0,
+      "shot": 0,
+      "start": "2026-12-08T16:00",
+      "end": "2026-12-08T16:05",
+      "ended": "dropped",
+      "viewed": 0,
+      "edited": false,
+      "files": null,
+      "pairs": null,
+      "flags": {}
+    },
+    {
+      "roll_id": "R0003",
+      "open": true,
+      "film": "Mono 400; pushed=1",
+      "push": 0,
+      "iso": null,
+      "frames": 24,
+      "shot": 1,
+      "start": "2026-12-09T09:30",
+      "end": null,
+      "ended": null,
+      "viewed": 0,
+      "edited": false,
+      "files": [
+        "101MSDCF/DSC00004"
+      ],
+      "pairs": {
+        "both": 0,
+        "jpeg_only": 1,
+        "raw_only": 0
+      },
+      "flags": {
+        "1": "keep"
+      }
+    }
+  ],
+  "loose": [
+    {
+      "date": "2026-12-07",
+      "files": [
+        "100MSDCF/DSC09995",
+        "100MSDCF/DSC09996"
+      ]
+    }
+  ],
+  "previews": {
+    "preview": [
+      160,
+      106
+    ],
+    "thumbnail": [
+      40,
+      27
+    ],
+    "raws": [
+      "100MSDCF/DSC09995",
+      "100MSDCF/DSC09997",
+      "100MSDCF/DSC09999",
+      "101MSDCF/DSC00001",
+      "101MSDCF/DSC00003"
+    ]
+  }
+}

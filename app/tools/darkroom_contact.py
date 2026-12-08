@@ -14,7 +14,7 @@ A roll's files are the DCF names from first_file to last_file ("100MSDCF/DSC0123
 written by the camera app from the card index), compared by folder number then file number, so a
 roll that crosses into the next DCIM folder works. Rolls without first_file are skipped with a note.
 
-Needs Pillow (pip install Pillow). MIT, part of Darkroom Super App.
+Needs Pillow (pip install Pillow). MIT, part of Darkroom[01].
 """
 import csv
 import os

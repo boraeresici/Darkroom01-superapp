@@ -191,6 +191,7 @@ public final class ModeTests {
         final Clock clk = new Clock();
         final MemCam cam = new MemCam(clk);
         final ProfileStore profiles;
+        final pmca.superapp.core.SettingsPack.Store packs;
         final Sequencer seq = new Sequencer(clk);
         final List<String> toasts = new ArrayList<String>();
         final Navigator nav = new Navigator(new Navigator.View() {
@@ -204,6 +205,7 @@ public final class ModeTests {
             File d = new File(System.getProperty("java.io.tmpdir"), "superapp-mt-" + System.nanoTime());
             d.mkdirs();
             profiles = new ProfileStore(new File(d, "p.txt"));
+            packs = new pmca.superapp.core.SettingsPack.Store(new File(d, "packs.txt"));
             Menu.Page root = new Menu.Page("root");
             final Host h = this;
             root.add(new Menu.ActionItem("Recipe", null, new Runnable() { public void run() { h.push(RecipeMode.page(h)); } }));
@@ -213,6 +215,7 @@ public final class ModeTests {
         }
         public CameraBackend camera() { return cam; }
         public ProfileStore profiles() { return profiles; }
+        public pmca.superapp.core.SettingsPack.Store packs() { return packs; }
         public void settingsWritten() {}
         public void push(Menu.Page p) { nav.push(p); }
         public void pop() { nav.pop(); }
@@ -342,6 +345,33 @@ public final class ModeTests {
         h.keys(Action.ENTER);
         eq(0, h.profiles.size(), "deleted");
         eq("Profiller", h.nav.top().title, "back on list");
+    }
+
+    static void testSettingsPackSaveAndLoad() throws Exception {
+        TestHost h = new TestHost();
+        h.cam.p.put("color-mode", "mono");
+        h.cam.p.put("exposure-compensation", "-3");
+        h.cam.p.put("storage-fmt", "rawjpeg");
+        h.select("Profiller");
+        h.keys(Action.ENTER);
+        h.select("+ Ayar paketi kaydet");
+        h.keys(Action.ENTER);
+        eq(1, h.packs.size(), "pack saved");
+        eq(null, h.packs.packs.get(0).get("storage-fmt"), "quality never in a pack");
+        h.cam.p.put("color-mode", "standard");
+        h.cam.p.put("exposure-compensation", "0");
+        h.cam.p.put("storage-fmt", "raw");
+        h.select("Paket: Paket 1");
+        h.keys(Action.ENTER);
+        eq("mono", h.cam.p.get("color-mode"), "recipe back");
+        eq("-3", h.cam.p.get("exposure-compensation"), "EV back");
+        eq("raw", h.cam.p.get("storage-fmt"), "quality untouched");
+        h.keys(Action.ENTER);
+        ok(h.toasts.get(h.toasts.size() - 1).startsWith("Zaten ayarlı"), "second load writes nothing: " + h.toasts);
+        h.keys(Action.RIGHT);
+        h.select("Sil");
+        h.keys(Action.ENTER);
+        eq(0, h.packs.size(), "pack deleted");
     }
 
     static void testStartersSkipUnsupportedValues() throws Exception {

@@ -10,7 +10,8 @@ package pmca.superapp.core;
  * Exposure and focus aids computed from a decoded live-view frame (ARGB pixels). Pure Java: the
  * Android side decodes the JPEG and turns {@code out} into a bitmap the HUD stretches over the view.
  *
- * Layers, bottom to top: false colour (opaque, replaces the picture), zebra stripes, peaking.
+ * Layers, bottom to top: colour map (false colour or EL Zone, opaque, replaces the picture),
+ * zebra stripes, peaking.
  * Pixels without a mark are transparent (0).
  */
 public final class LiveAnalysis {
@@ -43,6 +44,55 @@ public final class LiveAnalysis {
             {97, 101, 0xFFFF2020}, // clipped: red
     };
 
+    /** Colour map choices: none, false colour (IRE bands), EL Zone (stops from 18 % grey). */
+    public static final int MAP_OFF = 0, MAP_FALSE = 1, MAP_EL_ZONE = 2;
+    private static final String[] MAP_LABELS_EN = {"Off", "False colour", "EL Zone"};
+    private static final String[] MAP_LABELS_TR = {"Kapalı", "False color", "EL Zone"};
+
+    public static String mapLabel(int i) { return Lang.t(MAP_LABELS_EN, MAP_LABELS_TR)[clamp(i, MAP_LABELS_EN.length)]; }
+
+    /**
+     * EL Zone colours, one per stop from -6 to +3 around 18 % grey, then clipped. A JPEG frame holds only
+     * about 2.5 stops above grey (sRGB 1.0 / 0.18), so the scale ends there; the camera's own tone curve
+     * bends this a little (⚠ compare with a grey card on the body).
+     */
+    static final int[] EL_STOP_COLORS = {
+            0xFF1A0024, // -6 and below: near black, purple tint
+            0xFF3A0070, // -5
+            0xFF0020A0, // -4
+            0xFF0060FF, // -3
+            0xFF00A0C0, // -2
+            0xFF00A040, // -1
+            0xFF808080, //  0: 18 % grey
+            0xFF90C000, // +1
+            0xFFFFE000, // +2
+            0xFFFF9000, // +3 (top of a JPEG)
+    };
+    public static final int EL_CLIPPED = 0xFFFF0000;
+    public static final int EL_MIN_STOP = -6;
+    /** EL Zone colour per luma value, built once. */
+    static final int[] EL_ZONE = new int[256];
+    /** Stop (rounded, -6…+3) per luma value; 99 = clipped. */
+    static final int[] EL_STOP = new int[256];
+
+    static {
+        for (int y = 0; y < 256; y++) {
+            if (y >= 250) { EL_STOP[y] = 99; EL_ZONE[y] = EL_CLIPPED; continue; }
+            double v = y / 255.0;
+            double lin = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+            int stop = lin <= 0 ? EL_MIN_STOP : (int) Math.round(Math.log(lin / 0.18) / Math.log(2));
+            stop = Math.max(EL_MIN_STOP, Math.min(EL_MIN_STOP + EL_STOP_COLORS.length - 1, stop));
+            EL_STOP[y] = stop;
+            EL_ZONE[y] = EL_STOP_COLORS[stop - EL_MIN_STOP];
+        }
+    }
+
+    /** Stop from 18 % grey for a luma value (-6…+3), 99 when clipped. */
+    public static int elStop(int y) { return EL_STOP[y < 0 ? 0 : y > 255 ? 255 : y]; }
+
+    /** Opaque EL Zone colour for a luma value. */
+    public static int elZone(int y) { return EL_ZONE[y < 0 ? 0 : y > 255 ? 255 : y]; }
+
     public static final class Settings {
         /** Luma threshold 1..255, 0 = off. */
         public int zebraLuma;
@@ -50,15 +100,23 @@ public final class LiveAnalysis {
         public int peakThreshold;
         public int peakColor = PEAK_COLORS[0];
         public boolean falseColor;
+        /** EL Zone map; wins over falseColor when both are set. */
+        public boolean elZone;
 
-        public boolean any() { return zebraLuma > 0 || peakThreshold > 0 || falseColor; }
+        public boolean any() { return zebraLuma > 0 || peakThreshold > 0 || falseColor || elZone; }
 
         public static Settings of(int zebraIdx, int peakIdx, int peakColorIdx, boolean falseColor) {
+            return of(zebraIdx, peakIdx, peakColorIdx, falseColor ? MAP_FALSE : MAP_OFF);
+        }
+
+        /** colorMap: MAP_OFF, MAP_FALSE or MAP_EL_ZONE. */
+        public static Settings of(int zebraIdx, int peakIdx, int peakColorIdx, int colorMap) {
             Settings s = new Settings();
             s.zebraLuma = zebraLuma(ZEBRA_IRE[clamp(zebraIdx, ZEBRA_IRE.length)]);
             s.peakThreshold = PEAK_THRESHOLD[clamp(peakIdx, PEAK_THRESHOLD.length)];
             s.peakColor = PEAK_COLORS[clamp(peakColorIdx, PEAK_COLORS.length)];
-            s.falseColor = falseColor;
+            s.falseColor = colorMap == MAP_FALSE;
+            s.elZone = colorMap == MAP_EL_ZONE;
             return s;
         }
     }
@@ -99,14 +157,14 @@ public final class LiveAnalysis {
         int n = w * h;
         for (int i = 0; i < n; i++) luma[i] = luma(px[i]);
         int zebra = s.zebraLuma, peak = s.peakThreshold, pc = s.peakColor;
-        boolean fc = s.falseColor;
+        boolean fc = s.falseColor, el = s.elZone;
         for (int y = 0; y < h; y++) {
             int row = y * w;
             boolean inner = y > 0 && y < h - 1;
             for (int x = 0; x < w; x++) {
                 int i = row + x;
                 int l = luma[i];
-                int o = fc ? falseColor(l) : 0;
+                int o = el ? EL_ZONE[l] : fc ? falseColor(l) : 0;
                 if (zebra > 0 && l >= zebra && ((x + y) & 6) < 3) o = ZEBRA_COLOR;
                 if (peak > 0 && inner && x > 0 && x < w - 1) {
                     int gx = luma[i + 1] - luma[i - 1];

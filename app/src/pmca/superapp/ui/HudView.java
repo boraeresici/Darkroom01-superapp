@@ -20,6 +20,9 @@ public final class HudView extends View {
     private static final float[] FRAME_RATIO = {0, 2.39f, 16f / 9f, 4f / 5f, 1f};
 
     public boolean grid = true;
+    /** Draw the card grid (GRID.TXT) instead of thirds, when it has elements. */
+    public boolean gridCustom;
+    public pmca.superapp.core.GridSpec customGrid;
     public int frame = 0;
     public boolean histogram = true;
     /** Level line (a6500 only; the setting is hidden when the body has no level sensor). */
@@ -92,7 +95,14 @@ public final class HudView extends View {
             c.drawLine(fl, ft, fl, fb, line);
             c.drawLine(fr, ft, fr, fb, line);
         }
-        if (grid) {
+        if (grid && gridCustom && customGrid != null && !customGrid.isEmpty()) {
+            float gw = fr - fl, gh = fb - ft;
+            line.setStyle(Paint.Style.STROKE);
+            for (pmca.superapp.core.GridSpec.El e : customGrid.elements) {
+                if (e.kind == 'c') c.drawCircle(fl + e.a * gw, ft + e.b * gh, e.c * gh, line);
+                else c.drawLine(fl + e.a * gw, ft + e.b * gh, fl + e.c * gw, ft + e.d * gh, line);
+            }
+        } else if (grid) {
             float gw = (fr - fl) / 3, gh = (fb - ft) / 3;
             for (int i = 1; i < 3; i++) {
                 c.drawLine(fl + gw * i, ft, fl + gw * i, fb, line);
