@@ -1,0 +1,1 @@
+{"method":"GET","path":"/api/status","query":null,"body":null,"auth":false,"status":401,"response":{"error":"pair first"}}

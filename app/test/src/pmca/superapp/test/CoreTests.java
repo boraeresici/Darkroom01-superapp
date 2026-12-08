@@ -8,6 +8,13 @@ import pmca.superapp.core.CardIndex;
 import pmca.superapp.core.FilmMeta;
 import pmca.superapp.core.FormatCheck;
 import pmca.superapp.core.FrameNotes;
+import pmca.superapp.core.Develop;
+import pmca.superapp.core.DevelopGate;
+import pmca.superapp.core.Grain;
+import pmca.superapp.core.Lut3D;
+import pmca.superapp.core.Json;
+import pmca.superapp.core.Pairing;
+import pmca.superapp.core.RemoteApi;
 import pmca.superapp.core.GridSpec;
 import pmca.superapp.core.LiveAnalysis;
 import pmca.superapp.core.SettingsPack;
@@ -1246,6 +1253,221 @@ public final class CoreTests {
         r1.onFrames(6); r1.setPush(1); r1.viewed = 2; r1.edited = true;
         r1.firstFile = "100MSDCF/DSC09997"; r1.lastFile = "101MSDCF/DSC00003";
         eq(rolls.get(1), r1.csvRow("2026-12-08T15:00", r1.endedHow(), 400), "ROLLS.CSV row as the camera writes it");
+    }
+
+    /** docs/specs/fixtures/develop/vectors.json: Lut3D and Grain give exactly the reference values (mkcard.py). */
+    static void testDevelopVectors() throws Exception {
+        String dir = System.getProperty("specs.dir");
+        if (dir == null) {
+            System.out.println("       (develop vectors skipped: no -Dspecs.dir)");
+            return;
+        }
+        java.nio.file.Path d = java.nio.file.Paths.get(dir, "fixtures", "develop");
+        java.nio.charset.Charset utf8 = java.nio.charset.Charset.forName("UTF-8");
+        Map<?, ?> v = (Map<?, ?>) new MiniJson(new String(java.nio.file.Files.readAllBytes(d.resolve("vectors.json")), utf8)).value();
+        int checked = 0;
+        for (Object o : (List<?>) v.get("luts")) {
+            Map<?, ?> c = (Map<?, ?>) o;
+            Lut3D lut = Lut3D.parse(new String(java.nio.file.Files.readAllBytes(d.resolve((String) c.get("lut"))), utf8));
+            int strength = ((Number) c.get("strength")).intValue();
+            List<?> in = (List<?>) c.get("pixels"), out = (List<?>) c.get("out");
+            for (int i = 0; i < in.size(); i++) {
+                int got = lut.apply(packed((List<?>) in.get(i)), strength) & 0xFFFFFF;
+                eq(packed((List<?>) out.get(i)), got, c.get("lut") + " @" + strength + " pixel " + in.get(i));
+                checked++;
+            }
+        }
+        for (Object o : (List<?>) v.get("grain")) {
+            Map<?, ?> g = (Map<?, ?>) o;
+            int w = ((Number) g.get("width")).intValue(), amount = ((Number) g.get("amount")).intValue();
+            int seed = (int) ((Number) g.get("seed")).longValue();
+            List<?> out = (List<?>) g.get("out");
+            for (int i = 0; i < out.size(); i++) {
+                int x = i % w, y = i / w;
+                int in = (((x * 8) % 256) << 16) | (((y * 32) % 256) << 8) | 128;
+                eq(packed((List<?>) out.get(i)), Grain.apply(in, x, y, amount, seed) & 0xFFFFFF, "grain " + amount + "/" + seed + " at " + x + "," + y);
+                checked++;
+            }
+        }
+        ok(checked > 1000, "vectors checked: " + checked);
+        // a row through Develop.row = LUT then grain, alpha kept
+        Lut3D warm = Lut3D.parse(new String(java.nio.file.Files.readAllBytes(d.resolve("warm.cube")), utf8));
+        int[] row = {0xFF808080, 0xFF102030};
+        Develop.row(row, 0, 2, 5, warm, new Develop.Settings("warm.cube", 60, 40, 9));
+        eq(Grain.apply(warm.apply(0xFF808080, 60), 0, 5, 40, 9), row[0], "row = lut then grain");
+        eq(0xFF, row[1] >>> 24, "alpha kept");
+    }
+
+    static int packed(List<?> rgb) {
+        return (((Number) rgb.get(0)).intValue() << 16) | (((Number) rgb.get(1)).intValue() << 8) | ((Number) rgb.get(2)).intValue();
+    }
+
+    static void testLutParseErrors() {
+        String[] bad = {
+            "LUT_3D_SIZE 2\n0 0 0\n",                       // too few
+            "LUT_3D_SIZE 1\n0 0 0\n",                       // size out of range
+            "LUT_1D_SIZE 4\n0 0 0\n",                       // 1D
+            "0 0 0\nLUT_3D_SIZE 2\n",                       // data first
+            "LUT_3D_SIZE 2\nDOMAIN_MAX 0 1 1\n" + ident2(), // max <= min
+            "LUT_3D_SIZE 2\n" + ident2().replace("1 1 1", "1 x 1"),
+            "LUT_3D_SIZE 2\n" + ident2() + "0 0 0\n",       // too many
+        };
+        for (String b : bad) {
+            try { Lut3D.parse(b); throw new AssertionError("accepted: " + b); } catch (IllegalArgumentException expected) { /* ok */ }
+        }
+        Lut3D ok = Lut3D.parse("# c\nTITLE \"Id\"\nLUT_IN_VIDEO_RANGE\r\nLUT_3D_SIZE 2\r\n" + ident2());
+        eq("Id", ok.title, "title");
+        eq(0x123456, ok.apply(0x123456, 100), "identity");
+        eq(0x123456, Lut3D.parse("LUT_3D_SIZE 2\n" + ident2().replace("0 0 0", "1 1 1")).apply(0x123456, 0), "strength 0 = original");
+    }
+
+    static String ident2() {
+        StringBuilder sb = new StringBuilder();
+        for (int b = 0; b < 2; b++) for (int g = 0; g < 2; g++) for (int r = 0; r < 2; r++) sb.append(r).append(' ').append(g).append(' ').append(b).append('\n');
+        return sb.toString();
+    }
+
+    static void testDevelopSettings() {
+        Develop.Settings s = Develop.Settings.from(Flat.split("develop.lut=warm.cube;develop.grain=150;develop.seed=3735928559"));
+        eq("warm.cube", s.lut, "lut");
+        eq(100, s.strength, "default strength");
+        eq(100, s.grain, "grain clamped");
+        eq(0xDEADBEEF, s.seed, "seed as uint32 bits");
+        ok(Develop.Settings.from(Flat.split("develop.lut=../x.cube")).lut == null, "no path in LUT name");
+        ok(Develop.Settings.from(Flat.split("develop.lut=")).isNoop(), "nothing to do");
+        eq("DSC01234_D.JPG", Develop.copyName("DSC01234.JPG"), "copy name");
+        eq(1, Develop.bandRows(6000, 10), "at least one row");
+        eq(174, Develop.bandRows(6000, 4L * 1024 * 1024), "4 MB band of a 6000 px row");
+    }
+
+    static void testDevelopGate() {
+        DevelopGate g = new DevelopGate(300, 5000);
+        eq(DevelopGate.WAIT, g.poll("100MSDCF/DSC00010", 10, false, 0), "not armed");
+        g.arm("100MSDCF/DSC00010", 1000);
+        eq(DevelopGate.WAIT, g.poll("100MSDCF/DSC00010", 10, false, 1100), "baseline only");
+        eq(DevelopGate.WAIT, g.poll("100MSDCF/DSC00011", 100, false, 1200), "new file seen");
+        eq(DevelopGate.WAIT, g.poll("100MSDCF/DSC00011", 200, false, 1400), "still growing");
+        eq(DevelopGate.WAIT, g.poll("100MSDCF/DSC00011", 200, false, 1600), "stable < 300 ms");
+        eq(DevelopGate.READY, g.poll("100MSDCF/DSC00011", 200, false, 1700), "stable");
+        eq("100MSDCF/DSC00011", g.file(), "ready file");
+        g.arm("100MSDCF/DSC09999", 0);
+        eq(DevelopGate.WAIT, g.poll("101MSDCF/DSC00001", 5, false, 100), "next folder is newer");
+        eq(DevelopGate.DROPPED, g.poll("101MSDCF/DSC00001", 5, true, 200), "shutter pressed");
+        ok(!g.armed(), "disarmed");
+        g.arm(null, 0);
+        eq(DevelopGate.TIMEOUT, g.poll(null, -1, false, 5000), "timeout");
+    }
+
+    /** Just enough JSON for the fixture vectors: objects, arrays, strings without escapes, numbers. */
+    static final class MiniJson {
+        private final String s;
+        private int i;
+        MiniJson(String s) { this.s = s; }
+        Object value() {
+            ws();
+            char c = s.charAt(i);
+            if (c == '{') {
+                Map<String, Object> m = new LinkedHashMap<String, Object>();
+                i++; ws();
+                if (s.charAt(i) == '}') { i++; return m; }
+                while (true) {
+                    String k = (String) value(); ws(); i++; // ':'
+                    m.put(k, value()); ws();
+                    if (s.charAt(i++) == '}') return m;
+                }
+            }
+            if (c == '[') {
+                List<Object> l = new ArrayList<Object>();
+                i++; ws();
+                if (s.charAt(i) == ']') { i++; return l; }
+                while (true) {
+                    l.add(value()); ws();
+                    if (s.charAt(i++) == ']') return l;
+                }
+            }
+            if (c == '"') { int e = s.indexOf('"', i + 1); String r = s.substring(i + 1, e); i = e + 1; return r; }
+            int st = i;
+            while (i < s.length() && "-+0123456789.eE".indexOf(s.charAt(i)) >= 0) i++;
+            String num = s.substring(st, i);
+            if (num.indexOf('.') >= 0 || num.indexOf('e') >= 0) return Double.valueOf(num);
+            return Long.valueOf(num);
+        }
+        private void ws() { while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++; }
+    }
+
+    static void testJsonWriter() {
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        m.put("s", "a\"b\\c\n\u0001");
+        m.put("n", 3);
+        m.put("l", 5L);
+        m.put("d", Double.NaN);
+        m.put("b", true);
+        m.put("z", null);
+        m.put("a", new String[] {"x"});
+        m.put("c", java.util.Arrays.asList(1, "y"));
+        eq("{\"s\":\"a\\\"b\\\\c\\n\\u0001\",\"n\":3,\"l\":5,\"d\":null,\"b\":true,\"z\":null,\"a\":[\"x\"],\"c\":[1,\"y\"]}",
+                Json.write(m), "json");
+        eq("{\"darkroom\":1,\"port\":8080,\"model\":\"ILCE-6500\",\"ver\":\"0.5.1\"}", RemoteApi.beacon("ILCE-6500", "0.5.1", 8080), "beacon");
+    }
+
+    static void testPairing() {
+        Pairing p = new Pairing(new java.util.Random(1));
+        eq(Pairing.NO_CODE, p.pair("123456", 0), "no code shown");
+        String code = p.newCode(0);
+        eq(6, code.length(), "6 digits");
+        eq(Pairing.WRONG, p.pair("000000".equals(code) ? "111111" : "000000", 10), "wrong");
+        eq(Pairing.OK, p.pair(code, 20), "right");
+        ok(p.authorized("Bearer " + p.lastToken()) && p.lastToken().length() == 32, "token");
+        eq(Pairing.NO_CODE, p.pair(code, 30), "a code works once");
+        code = p.newCode(0);
+        eq(Pairing.NO_CODE, p.pair(code, Pairing.CODE_MS + 1), "expired");
+        code = p.newCode(0);
+        String wrong = "000000".equals(code) ? "111111" : "000000";
+        for (int i = 0; i < Pairing.MAX_WRONG - 1; i++) eq(Pairing.WRONG, p.pair(wrong, 100), "wrong " + i);
+        eq(Pairing.LOCKED, p.pair(wrong, 100), "locked on the 5th");
+        eq(Pairing.LOCKED, p.pair(code, 100 + Pairing.LOCK_MS - 1), "still locked");
+        eq(Pairing.NO_CODE, p.pair(code, 100 + Pairing.LOCK_MS), "code dropped by the lock");
+        ok(!p.authorized("Bearer nope") && !p.authorized(null), "bad tokens");
+        p.forgetAll();
+        eq(0, p.paired(), "forgotten");
+    }
+
+    static void testRemoteApi() {
+        FakeBackend cam = new FakeBackend();
+        Pairing pairing = new Pairing(new java.util.Random(7));
+        RemoteApi api = new RemoteApi(cam, pairing);
+        eq(200, api.handle("GET", "/api/system/", null, null, null, 0).status, "system without token, trailing slash");
+        eq(401, api.handle("GET", "/api/status", null, null, null, 0).status, "status needs a token");
+        eq(404, api.handle("GET", "/api/format", null, null, null, 0).status, "no such endpoint, even before auth");
+        eq(405, api.handle("GET", "/api/pair", null, null, null, 0).status, "pair is POST");
+        String code = pairing.newCode(0);
+        RemoteApi.Response pr = api.handle("POST", "/api/pair", null, "code=" + code, null, 1);
+        eq(200, pr.status, "paired");
+        String auth = "Bearer " + pairing.lastToken();
+        ok(pr.body.contains(pairing.lastToken()), "token in the answer");
+        eq(405, api.handle("POST", "/api/status", null, null, auth, 2).status, "status is GET");
+        String props = api.handle("GET", "/api/props", null, null, auth, 2).body;
+        ok(props.contains("\"iso-sensitivity\"") && !props.contains("storage-fmt") && !props.contains("preview-size"), "white list: " + props);
+        RemoteApi.Response set = api.handle("POST", "/api/set", null, "whitebalance=daylight;iso-sensitivity=800;storage-fmt=jpeg;color-mode=velvet;contrast=0", auth, 3);
+        eq("{\"written\":[\"iso-sensitivity\",\"whitebalance\"],\"unchanged\":[\"contrast\"],\"refused\":[\"storage-fmt\",\"color-mode\"]}", set.body, "set");
+        eq("[iso-sensitivity, whitebalance]", cam.writes.toString(), "restore order: shooting keys, then recipe keys");
+        eq("jpeg".equals(cam.params.get("storage-fmt")), false, "quality never written");
+        cam.failing.add("drive-mode");
+        ok(api.handle("POST", "/api/set", null, "drive-mode=burst", auth, 4).body.contains("\"refused\":[\"drive-mode\"]"), "failed write is refused");
+        eq(400, api.handle("POST", "/api/action", null, "format", auth, 5).status, "only capture");
+        String c1 = api.handle("GET", "/api/contents", null, null, auth, 6).body;
+        ok(c1.contains("\"cursor\":9") && c1.contains("\"id\":\"cam:100-9995\""), "all contents: " + c1.substring(0, 80));
+        ok(c1.contains("{\"kind\":\"raw\",\"path\":\"DCIM/101MSDCF/DSC00003.ARW\",\"size\":null}"), "raw-only path");
+        String c2 = api.handle("GET", "/api/contents", "since=8", null, auth, 7).body;
+        ok(c2.startsWith("{\"items\":[{\"id\":\"cam:101-0004\"") && c2.endsWith("\"cursor\":9}"), "since: " + c2);
+        eq("{\"items\":[],\"cursor\":9}", api.handle("GET", "/api/contents", "since=9", null, auth, 8).body, "nothing new");
+        eq(200, api.handle("POST", "/api/action", null, "capture\n", auth, 9).status, "capture");
+        ok(api.handle("GET", "/api/status", null, null, auth, 10).body.contains("\"shots\":10"), "one more shot");
+        String rolls = api.handle("GET", "/api/rolls", null, null, auth, 11).body;
+        ok(rolls.contains("\"film\":\"Portrait, warm\"") && rolls.contains("\"iso\":800") && rolls.contains("\"ended\":\"dropped\""), rolls);
+        ok(rolls.contains("\"shot\":2,"), "open roll counted the capture: " + rolls);
+        String prof = api.handle("GET", "/api/profiles", null, null, auth, 12).body;
+        ok(prof.contains("\"shelf\":\"neg\"") && prof.contains("\"process\":\"c41\"") && prof.contains("\"shelf\":\"mine\""), prof);
     }
 
     static void testSettingsPackWhiteList() {

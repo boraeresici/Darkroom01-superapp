@@ -13,6 +13,8 @@ raises the version, and the version and the change both go into [CHANGELOG.md](.
 | [frames.md](frames.md) | `DARKROOM/FRAMES.CSV` | 1 | 0.5.1 |
 | [film-meta.md](film-meta.md) | `film.*` keys in a profile line | 1 | 0.5.0 |
 | [content-item.schema.json](content-item.schema.json) | (none: one picture as a reader describes it) | 1 | 0.5.1 |
+| [develop.md](develop.md) | `DARKROOM/LUTS/*.cube`, `develop.*` keys | 1 | 0.5.2 |
+| [remote-api.md](remote-api.md) | (none: the camera's HTTP API on port 8080) | 1 | 0.5.2 |
 
 ## Rules shared by every spec
 
@@ -43,5 +45,9 @@ holds what a reader of these specs must get out of it. The card covers:
 The RAW files are synthetic TIFF files built like an ARW. They hold the preview JPEG in IFD0 and the thumbnail in
 IFD1, and no sensor data.
 
-`app/tools/mkcard.py` writes both files. `app/test/run.sh` checks them with the Java classes and with
+[`fixtures/develop`](fixtures/develop) holds test LUTs we generate ourselves and the pixel results a develop must give
+(Python, Java and Rust match exactly). [`fixtures/api`](fixtures/api) holds the golden answers of the remote API,
+written by `app/test/sim.sh --fixtures`.
+
+`app/tools/mkcard.py` writes the card and develop files. `app/test/run.sh` checks them with the Java classes and with
 `darkroom_contact.py`.

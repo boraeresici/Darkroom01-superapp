@@ -10,10 +10,14 @@ shots, loose shots outside any roll, and RAWs with an embedded preview. expected
 reader of the specs must get out of it. The RAWs are synthetic: a little-endian TIFF like an ARW
 with a JPEG preview in IFD0 and a smaller thumbnail in IFD1, no sensor data.
 
+It also writes fixtures/develop/: two small LUTs of our own and the vectors of docs/specs/develop.md,
+computed by the reference functions cube_parse / lut_apply / grain below.
+
 Needs Pillow. MIT, part of Darkroom[01].
 """
 import io
 import json
+import math
 import os
 import shutil
 import struct
@@ -128,6 +132,163 @@ def fake_arw(preview, thumb):
     return out + make + model + preview + thumb
 
 
+# ------------------------------------------------------------------ develop (docs/specs/develop.md)
+
+def cube_text(n, fn, title, domain_max=None):
+    lines = ['TITLE "%s"' % title, "# made by mkcard.py, MIT", "LUT_3D_SIZE %d" % n]
+    if domain_max:
+        lines.append("DOMAIN_MIN 0 0 0")
+        lines.append("DOMAIN_MAX %s %s %s" % domain_max)
+    for b in range(n):
+        for g in range(n):
+            for r in range(n):
+                out = fn(r / (n - 1), g / (n - 1), b / (n - 1))
+                lines.append(" ".join("%.6f" % min(1.0, max(0.0, c)) for c in out))
+    return "\n".join(lines) + "\n"
+
+
+def warm(r, g, b):
+    return (0.04 + 0.94 * r ** 0.92 + 0.02 * g, 0.03 + 0.93 * g ** 0.97, 0.06 + 0.86 * b ** 1.05 + 0.02 * r)
+
+
+def invert(r, g, b):
+    return (1 - r, 1 - g, 1 - b)
+
+
+def cube_parse(text):
+    """docs/specs/develop.md §1 -> (n, dmin, dmax, table of (r, g, b) floats, index r + g*n + b*n*n)."""
+    n, dmin, dmax, data = None, [0.0] * 3, [1.0] * 3, []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        head = line.split()[0]
+        if head == "LUT_3D_SIZE":
+            n = int(line.split()[1])
+            if not 2 <= n <= 65:
+                raise ValueError("LUT_3D_SIZE out of range")
+        elif head == "LUT_1D_SIZE":
+            raise ValueError("1D LUT")
+        elif head == "DOMAIN_MIN":
+            dmin = [float(v) for v in line.split()[1:4]]
+        elif head == "DOMAIN_MAX":
+            dmax = [float(v) for v in line.split()[1:4]]
+        elif head[0].isalpha():
+            continue
+        else:
+            parts = line.split()
+            if len(parts) != 3:
+                raise ValueError("bad data line: " + line)
+            data.append(tuple(float(v) for v in parts))
+    if n is None or len(data) != n ** 3 or any(dmax[i] <= dmin[i] for i in range(3)):
+        raise ValueError("bad cube")
+    return n, dmin, dmax, data
+
+
+def lut_apply(cube, rgb, strength=100):
+    n, dmin, dmax, data = cube
+    idx, frac = [], []
+    for c in range(3):
+        x = (rgb[c] / 255.0 - dmin[c]) / (dmax[c] - dmin[c])
+        x = min(1.0, max(0.0, x))
+        s = x * (n - 1)
+        i = min(int(math.floor(s)), n - 2)
+        idx.append(i)
+        frac.append(s - i)
+    ir, ig, ib = idx
+    fr, fg, fb = frac
+
+    def C(dr, dg, db):
+        return data[(ir + dr) + (ig + dg) * n + (ib + db) * n * n]
+
+    if fr > fg and fg > fb:
+        w = ((1 - fr, C(0, 0, 0)), (fr - fg, C(1, 0, 0)), (fg - fb, C(1, 1, 0)), (fb, C(1, 1, 1)))
+    elif fr > fg and fr > fb:
+        w = ((1 - fr, C(0, 0, 0)), (fr - fb, C(1, 0, 0)), (fb - fg, C(1, 0, 1)), (fg, C(1, 1, 1)))
+    elif fr > fg:
+        w = ((1 - fb, C(0, 0, 0)), (fb - fr, C(0, 0, 1)), (fr - fg, C(1, 0, 1)), (fg, C(1, 1, 1)))
+    elif fb > fg:
+        w = ((1 - fb, C(0, 0, 0)), (fb - fg, C(0, 0, 1)), (fg - fr, C(0, 1, 1)), (fr, C(1, 1, 1)))
+    elif fb > fr:
+        w = ((1 - fg, C(0, 0, 0)), (fg - fb, C(0, 1, 0)), (fb - fr, C(0, 1, 1)), (fr, C(1, 1, 1)))
+    else:
+        w = ((1 - fg, C(0, 0, 0)), (fg - fr, C(0, 1, 0)), (fr - fb, C(1, 1, 0)), (fb, C(1, 1, 1)))
+    out = []
+    for c in range(3):
+        lut = w[0][0] * w[0][1][c] + w[1][0] * w[1][1][c] + w[2][0] * w[2][1][c] + w[3][0] * w[3][1][c]
+        inn = rgb[c] / 255.0
+        v = inn + (lut - inn) * (strength / 100.0)
+        out.append(int(math.floor(min(1.0, max(0.0, v)) * 255.0 + 0.5)))
+    return out
+
+
+M32 = 0xFFFFFFFF
+
+
+def fmix32(h):
+    h ^= h >> 16
+    h = (h * 0x85EBCA6B) & M32
+    h ^= h >> 13
+    h = (h * 0xC2B2AE35) & M32
+    h ^= h >> 16
+    return h
+
+
+def grain(rgb, x, y, amount, seed):
+    r, g, b = rgb
+    luma = (54 * r + 183 * g + 19 * b) >> 8
+    w = 255 - abs(2 * luma - 255)
+    h = fmix32(((x * 0x9E3779B1) & M32) ^ ((y * 0x85EBCA77) & M32) ^ ((seed * 0xC2B2AE3D) & M32))
+    n = (h & 0xFFFF) - 32768
+    num = n * amount * w * 16
+    delta = abs(num) // 835584000 * (1 if num >= 0 else -1)  # truncate toward zero
+    return [min(255, max(0, c + delta)) for c in rgb]
+
+
+GRAIN_W, GRAIN_H = 32, 8
+
+
+def grain_input(x, y):
+    return [(x * 8) % 256, (y * 32) % 256, 128]
+
+
+def develop_vectors():
+    warm_cube = cube_parse(cube_text(5, warm, "warm test"))
+    half_cube = cube_parse(cube_text(3, invert, "invert half domain", ("0.5", "0.5", "0.5")))
+    ident = cube_parse(cube_text(2, lambda r, g, b: (r, g, b), "identity"))
+    levels = [0, 1, 37, 128, 200, 254, 255]
+    pixels = [[r, g, b] for r in levels for g in levels for b in levels]
+    cases = []
+    for name, cube, strength in (("warm.cube", warm_cube, 100), ("warm.cube", warm_cube, 60),
+                                 ("half.cube", half_cube, 100), ("identity.cube", ident, 100)):
+        cases.append({"lut": name, "strength": strength, "pixels": pixels,
+                      "out": [lut_apply(cube, p, strength) for p in pixels]})
+    grains = []
+    for amount, seed in ((50, 7), (100, 0xDEADBEEF), (0, 1)):
+        grains.append({"amount": amount, "seed": seed, "width": GRAIN_W, "height": GRAIN_H,
+                       "input": "r = (x*8) mod 256, g = (y*32) mod 256, b = 128",
+                       "out": [grain(grain_input(x, y), x, y, amount, seed)
+                               for y in range(GRAIN_H) for x in range(GRAIN_W)]})
+    return {"spec": 1, "luts": cases, "grain": grains}
+
+
+def write_develop(root):
+    d = os.path.join(root, "develop")
+    os.makedirs(d, exist_ok=True)
+    files = {"warm.cube": cube_text(5, warm, "warm test"),
+             "half.cube": cube_text(3, invert, "invert half domain", ("0.5", "0.5", "0.5")),
+             "identity.cube": cube_text(2, lambda r, g, b: (r, g, b), "identity")}
+    for name, text in files.items():
+        with open(os.path.join(d, name), "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+    v = develop_vectors()
+    assert all(o == p for o, p in zip(v["luts"][3]["out"], v["luts"][3]["pixels"])), "identity LUT changes pixels"
+    assert all(o == grain_input(i % GRAIN_W, i // GRAIN_W) for i, o in enumerate(v["grain"][2]["out"])), "grain 0"
+    with open(os.path.join(d, "vectors.json"), "w", encoding="utf-8") as f:
+        json.dump(v, f, separators=(",", ":"))
+        f.write("\n")
+
+
 def write_card(root):
     card = os.path.join(root, "card")
     if os.path.isdir(card):
@@ -150,13 +311,15 @@ def write_card(root):
     with open(os.path.join(root, "expected.json"), "w", encoding="utf-8") as f:
         json.dump(EXPECTED, f, indent=2, ensure_ascii=False)
         f.write("\n")
+    write_develop(root)
 
 
 def check(root):
     """The committed text files equal a fresh build; darkroom_contact finds the same closed rolls."""
     with tempfile.TemporaryDirectory() as tmp:
         write_card(tmp)
-        for rel in ("expected.json", "card/DARKROOM/ROLLS.CSV", "card/DARKROOM/ROLL.TXT", "card/DARKROOM/FRAMES.CSV"):
+        for rel in ("expected.json", "card/DARKROOM/ROLLS.CSV", "card/DARKROOM/ROLL.TXT", "card/DARKROOM/FRAMES.CSV",
+                    "develop/warm.cube", "develop/half.cube", "develop/identity.cube", "develop/vectors.json"):
             a = open(os.path.join(root, rel), encoding="utf-8").read()
             b = open(os.path.join(tmp, rel), encoding="utf-8").read()
             assert a == b, "%s differs from mkcard.py: run it again" % rel

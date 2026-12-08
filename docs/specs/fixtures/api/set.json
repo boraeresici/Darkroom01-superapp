@@ -1,0 +1,1 @@
+{"method":"POST","path":"/api/set","query":null,"body":"iso-sensitivity=800;contrast=0;color-mode=velvet;storage-fmt=jpeg;whitebalance=daylight","auth":true,"status":200,"response":{"written":["iso-sensitivity","whitebalance"],"unchanged":["contrast"],"refused":["color-mode","storage-fmt"]}}
