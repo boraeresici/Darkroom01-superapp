@@ -4,6 +4,11 @@ import pmca.superapp.camera.CameraMath;
 import pmca.superapp.camera.Caps;
 import pmca.superapp.core.BodyList;
 import pmca.superapp.core.BodyQuirks;
+import pmca.superapp.core.CardIndex;
+import pmca.superapp.core.FilmMeta;
+import pmca.superapp.core.FormatCheck;
+import pmca.superapp.core.MeterNeedle;
+import pmca.superapp.core.Roll;
 import pmca.superapp.core.Flat;
 import pmca.superapp.core.GreyCardWb;
 import pmca.superapp.core.ProfileStore;
@@ -988,5 +993,188 @@ public final class CoreTests {
         eq(16, n, "bounded");
         k.noteUnknown(1080, 0);
         ok(k.unknownSummary().startsWith("scan=1080 code=0 ×3"), "known code still counted when full");
+    }
+
+    // ---------------------------------------------------------------- 0.5.0: film shelf + roll core (prd/09 §8)
+
+    static void testFilmMetaRoundTrip() {
+        FilmMeta m = FilmMeta.of(FilmMeta.NEG, 400, 36, "warm", "skin;tone", "warm");
+        eq("{film.kind=neg, film.iso=400, film.frames=36, film.tags=warm,skin tone}", m.toMap().toString(), "map, duplicate tag dropped, ; cleaned");
+        eq(m, FilmMeta.from(Flat.split("contrast=1" + m.serialize())), "round trip");
+        eq("c41", m.processOrDefault(), "negative process");
+        eq(FilmMeta.EMPTY, FilmMeta.from(Flat.split("contrast=1;film.kind=nonsense")), "unknown kind = empty");
+        eq(FilmMeta.MINE, FilmMeta.EMPTY.shelf(), "no kind = mine");
+        eq("", FilmMeta.EMPTY.serialize(), "empty writes nothing");
+    }
+
+    static void testProfileStoreMetaColumn() throws Exception {
+        File f = tmp("profiles-meta.txt");
+        ProfileStore s = new ProfileStore(f);
+        Recipe r = new Recipe();
+        r.colorMode = "standard"; r.contrast = -1; r.pictureEffect = "off";
+        s.put("Portra-ish", r, FilmMeta.of(FilmMeta.NEG, 400, 36, "warm"));
+        s.put("Plain", r);
+        String text = new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8");
+        ok(text.contains("Portra-ish\tcolor-mode=standard;contrast=-1;picture-effect=off;film.kind=neg;film.iso=400;film.frames=36;film.tags=warm\n"), "meta after the recipe: " + text);
+        ok(text.contains("Plain\tcolor-mode=standard;contrast=-1;picture-effect=off\n"), "no meta, no keys");
+        // What 0.4.0 does with such a line: Recipe.parse on the whole column. The film keys must not leak in.
+        eq(r, Recipe.parse("color-mode=standard;contrast=-1;picture-effect=off;film.kind=neg;film.iso=400;film.tags=warm"), "old reader sees the same recipe");
+        ProfileStore again = new ProfileStore(f);
+        eq(400, again.get(0).meta.iso, "meta read back");
+        eq(r, again.get(0).recipe, "recipe read back");
+        again.put("Portra-ish", new Recipe());
+        eq(FilmMeta.NEG, new ProfileStore(f).get(0).meta.kind, "updating the recipe keeps the meta");
+        eq(FilmMeta.EMPTY, again.get(1).meta, "plain profile has no meta");
+        eq(1, again.indexOf("Plain"), "indexOf");
+    }
+
+    static void testProfileStoreOldFileUnchanged() throws Exception {
+        File f = tmp("profiles-old.txt");
+        java.nio.file.Files.write(f.toPath(), ("# pmca.superapp profiles: name<TAB>wire-key=value;...\nGece\tcolor-mode=mono;contrast=2\nBoş\t\n").getBytes("UTF-8"));
+        ProfileStore s = new ProfileStore(f);
+        eq(2, s.size(), "both lines");
+        eq(2, s.get(0).recipe.contrast, "recipe");
+        eq(FilmMeta.EMPTY, s.get(0).meta, "no meta");
+        ok(s.get(1).recipe.isEmpty(), "empty recipe line kept");
+    }
+
+    static void testStarterShelves() {
+        List<ProfileStore.Profile> st = Recipes.starters();
+        List<String> shelves = FilmMeta.shelves(st, null);
+        eq(Arrays.asList(FilmMeta.NEG, FilmMeta.SLIDE, FilmMeta.BW, FilmMeta.INSTANT, FilmMeta.MINE), shelves, "no recent shelf without history");
+        for (int i : FilmMeta.shelf(st, FilmMeta.NEG, null)) ok(st.get(i).meta.iso > 0, st.get(i).name + " has a box ISO");
+        eq(3, FilmMeta.shelf(st, FilmMeta.INSTANT, null).size(), "three instant films");
+        List<String> recent = FilmMeta.recentAdd(null, st.get(3).name, 5);
+        recent = FilmMeta.recentAdd(recent, st.get(0).name, 5);
+        eq(FilmMeta.RECENT, FilmMeta.shelves(st, recent).get(0), "recent shelf first");
+        eq(Arrays.asList(0, 3), FilmMeta.shelf(st, FilmMeta.RECENT, recent), "newest first");
+    }
+
+    static void testRecentList() {
+        List<String> r = FilmMeta.recentAdd(null, "A", 2);
+        r = FilmMeta.recentAdd(r, "B", 2);
+        r = FilmMeta.recentAdd(r, "A", 2);
+        eq(Arrays.asList("A", "B"), r, "A moves to the front, no duplicate");
+        r = FilmMeta.recentAdd(r, "C", 2);
+        eq(Arrays.asList("C", "A"), r, "capped");
+        eq(r, FilmMeta.recentSplit(FilmMeta.recentJoin(r)), "prefs round trip");
+        List<ProfileStore.Profile> ps = new ArrayList<ProfileStore.Profile>();
+        ps.add(new ProfileStore.Profile("A", new Recipe()));
+        eq(Arrays.asList("A"), FilmMeta.recentPrune(r, ps), "deleted profile dropped");
+    }
+
+    static void testRollCounting() {
+        Roll r = new Roll("R0001", "Portre filmi", 3, "2026-12-08T14:02");
+        eq(Roll.COUNTED, r.onFrame(), "1");
+        eq("1 / 3", r.counter(), "counter");
+        eq(Roll.COUNTED, r.onFrame(), "2");
+        eq(Roll.LAST, r.onFrame(), "3 is the last");
+        ok(r.full(), "full");
+        eq(Roll.OVER, r.onFrame(), "4th not counted");
+        eq(3, r.shot, "still 3");
+        eq(Roll.DONE, r.endedHow(), "done");
+        Roll u = new Roll("R0002", "x", Roll.UNLIMITED, "");
+        eq(Roll.COUNTED, u.onFrames(40), "unlimited never ends");
+        eq("40", u.counter(), "unlimited counter");
+        eq(-1, u.framesLeft(), "no frames left on unlimited");
+        eq(Roll.EARLY, u.endedHow(), "user ended unlimited = early");
+    }
+
+    static void testRollPushAndIds() {
+        Roll r = new Roll("R0009", "x", 36, "");
+        r.setPush(1);
+        eq(800, r.isoFor(400), "push +1");
+        r.setPush(-2);
+        eq(100, r.isoFor(400), "pull -2");
+        r.setPush(5);
+        eq(2, r.push, "clamped");
+        eq(0, r.isoFor(0), "unknown ISO stays unknown");
+        eq("R0001", Roll.nextId(null), "first id");
+        eq("R0010", Roll.nextId("R0009"), "next id");
+        eq("R0001", Roll.nextId("junk"), "bad id");
+        eq(12, Roll.nextLength(Roll.UNLIMITED, 1), "unlimited → 12");
+        eq(Roll.UNLIMITED, Roll.nextLength(36, 1), "36 wraps to unlimited");
+        eq(36, Roll.nextLength(Roll.UNLIMITED, -1), "back");
+    }
+
+    static void testRollFileRoundTrip() {
+        Roll r = new Roll("R0012", "Film; name=odd %", 36, "2026-12-08T14:02");
+        r.onFrames(12); r.setPush(1); r.blind = true; r.viewed = 2; r.edited = true;
+        r.rec0 = 4711; r.firstFile = "100MSDCF/DSC01234"; r.lastFile = "100MSDCF/DSC01245";
+        String line = r.toLine();
+        ok(line.startsWith("id=R0012;film=Film%3B name%3Dodd %25;frames=36;shot=12;push=1;blind=1;lock=0;viewed=2;edited=1;start=2026-12-08T14:02"), line);
+        Roll b = Roll.parse(line);
+        eq(r.toLine(), b.toLine(), "round trip");
+        eq("Film; name=odd %", b.film, "escaped name");
+        eq(null, Roll.parse(""), "empty file = no roll");
+        eq(null, Roll.parse("film=x"), "no id = no roll");
+        eq(12, Roll.parse("id=R1;shot=12;frames=abc").shot, "damaged number ignored");
+    }
+
+    static void testRollCsvRow() {
+        Roll r = new Roll("R0012", "Portrait, warm", 36, "2026-12-08T14:02");
+        r.onFrames(30); r.setPush(1); r.firstFile = "100MSDCF/DSC01234"; r.lastFile = "100MSDCF/DSC01263";
+        eq("R0012,\"Portrait, warm\",1,800,36,30,2026-12-08T14:02,2026-12-08T15:10,100MSDCF/DSC01234,100MSDCF/DSC01263,early,0,0",
+                r.csvRow("2026-12-08T15:10", r.endedHow(), 400), "row");
+        eq(13, Roll.CSV_HEADER.split(",").length, "13 columns");
+        eq(13, r.csvRow("e", Roll.DROPPED, 0).split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)").length, "row has 13 columns");
+    }
+
+    static void testCardIndexCursorAndRange() {
+        List<CardIndex.Entry> card = new ArrayList<CardIndex.Entry>();
+        card.add(new CardIndex.Entry(100, 9998, 10, true, true, "/mnt/sdcard/DCIM/100MSDCF/DSC09998.JPG"));
+        card.add(new CardIndex.Entry(100, 9999, 11, true, true, "/mnt/sdcard/DCIM/100MSDCF/DSC09999.JPG"));
+        long cursor = CardIndex.cursor(card);
+        eq(11L, cursor, "cursor");
+        card.add(new CardIndex.Entry(101, 1, 13, true, false, null));            // folder rolled over
+        card.add(new CardIndex.Entry(101, 2, 12, false, true, "/x/DCIM/101ABCDE/ABC00002.ARW")); // listed out of order
+        List<CardIndex.Entry> fresh = CardIndex.newSince(card, cursor);
+        eq(2, fresh.size(), "two new shots");
+        eq(12L, fresh.get(0).recOrder, "oldest first");
+        eq("101ABCDE/ABC00002", CardIndex.first(fresh).dcfName(), "first from path, custom prefix kept");
+        eq("101MSDCF/DSC00001", CardIndex.last(fresh).dcfName(), "last from DCF numbers");
+        eq("100MSDCF/DSC09999", card.get(1).dcfName(), "path name");
+        eq(-1L, CardIndex.cursor(new ArrayList<CardIndex.Entry>()), "empty card");
+        eq(null, CardIndex.first(new ArrayList<CardIndex.Entry>()), "no first");
+    }
+
+    static void testCardIndexPairs() {
+        List<CardIndex.Entry> l = new ArrayList<CardIndex.Entry>();
+        l.add(new CardIndex.Entry(100, 1, 1, true, true, null));
+        l.add(new CardIndex.Entry(100, 2, 2, true, true, null));
+        l.add(new CardIndex.Entry(100, 3, 3, false, true, null));
+        l.add(new CardIndex.Entry(100, 4, 4, true, false, null));
+        CardIndex.Pairs p = CardIndex.pairs(l);
+        eq(2, p.both, "pairs");
+        eq(1, p.rawOnly, "raw only");
+        eq(1, p.jpegOnly, "jpeg only");
+        eq(3, p.noJpeg.get(0).file, "which has no JPEG");
+        eq(4, p.noRaw.get(0).file, "which has no RAW");
+    }
+
+    static void testFormatCheck() {
+        eq(0, FormatCheck.check("ILCE-6500", 16, null, FormatCheck.ROLL | FormatCheck.RECIPE).size(), "unknown quality: quiet");
+        eq(0, FormatCheck.check("ILCE-6500", 16, "jpeg", FormatCheck.ROLL | FormatCheck.RECIPE).size(), "JPEG: fine");
+        List<String> raw = FormatCheck.check("ILCE-6000", 10, "raw", FormatCheck.ROLL | FormatCheck.APP_SHUTTER);
+        eq(3, raw.size(), "a6000 RAW only: shutter risk, no look, no contact sheet");
+        ok(raw.get(0).contains("yeniden başlatabilir"), "risk first: " + raw.get(0));
+        eq(2, FormatCheck.check("ILCE-6500", 16, "raw", FormatCheck.ROLL | FormatCheck.APP_SHUTTER).size(), "a6500: no shutter risk");
+        eq(1, FormatCheck.check("ILCE-6500", 16, "rawjpeg", FormatCheck.RECIPE).size(), "RAW+JPEG note");
+        ok(FormatCheck.hasJpeg("rawjpeg") && FormatCheck.hasRaw("rawjpeg") && !FormatCheck.hasRaw("jpeg"), "flags");
+    }
+
+    static void testMeterNeedle() {
+        MeterNeedle n = new MeterNeedle(0.5f);
+        eq(0f, n.target(0), "centre");
+        eq(MeterNeedle.MAX_DEG, n.target(6), "+2 EV full right");
+        eq(-MeterNeedle.MAX_DEG, n.target(-99), "clamped");
+        ok(MeterNeedle.offScale(7) && !MeterNeedle.offScale(6), "off scale");
+        eq(30f, n.update(3), "first reading taken as is");
+        eq(15f, n.update(0), "then half way");
+        n.invert(true);
+        eq(-MeterNeedle.MAX_DEG, n.target(6), "inverted");
+        eq("+1.3", MeterNeedle.evText(4), "ev text");
+        eq("−0.7", MeterNeedle.evText(-2), "negative");
+        eq("0.0", MeterNeedle.evText(0), "zero");
     }
 }

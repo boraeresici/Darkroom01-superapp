@@ -6,6 +6,36 @@ doğrulanana kadar 0.x.
 
 ## Yayımlanmamış
 
+_(boş)_
+
+## 0.5.0 (2026-12-08, test build `dist/Darkroom-Superapp-0.5.0.apk`), kamerada denenmedi
+
+Film rafı ve rulo modunun kameradan bağımsız altyapısı (ekranlar 0.6.0'da, cihaz denemelerinden sonra). Ekranda yeni
+bir şey yok; diğer PMCA gövdeleri için hazırlık (aşağıda) bu sürümde.
+
+- **Rulo çekirdeği:** `core/Roll`: kare sayma (sınırlı ruloda son kare / fazla kare, sınırsız rulo), push/pull ve
+  gösterilen ISO, rulo no (`R0001`…), `DARKROOM/ROLL.TXT` satırı (film adında `;` `=` `%` güvenli) ve
+  `DARKROOM/ROLLS.CSV` satırı (13 sütun, RFC 4180 tırnaklama)
+- **Film bilgisi:** `core/FilmMeta`: raf (Negatif / Slayt / S-B / Anlık / Benim, başta Son kullanılanlar), kutu ISO,
+  önerilen kare, banyo, etiketler; son kullanılanlar listesi (ekle, sınırla, silinen profili düşür). Başlangıç
+  tariflerinin rafı ve kutu ISO'su tanımlı
+- **Profil dosyası:** film bilgisi tarif sütununun sonunda `film.*` anahtarlarıyla (`;film.kind=neg;film.iso=400`).
+  0.4.0 ve öncesi bu satırları aynen okur (bilmediği anahtarları atlar); ayrı TAB sütunu eski sürümde son tarif
+  değerini bozardı. Tarifi güncellemek film bilgisini korur
+- **Kart dizini mantığı:** `core/CardIndex`: kameranın medya dizini satırlarından (`rec_order`, DCF klasör/dosya no,
+  JPEG/RAW var mı) yeni kareler, rulonun ilk/son dosyası, JPEG ↔ RAW eşleştirme. Kamera tarafı (AvindexStore okuma)
+  0.6.0'da ⚠
+- **Format uyarısı:** `core/FormatCheck`: yalnız RAW'da tarif ve kontak baskı uyarısı, a6000 RAW-only + uygulama
+  deklanşörü riski, RAW+JPEG notu
+- **Ölçüm iğnesi:** `core/MeterNeedle`: 1/3 EV → açı (±2 EV), sönümleme, yön çevirme (⚠ işaret cihazda), EV metni
+- **Laptop: `app/tools/darkroom_contact.py`:** `ROLLS.CSV` + DCIM → rulo klasörü ve `contact.jpg` (çekilmeyen kareler
+  boş), `--date-stamp` (yalnız kopyalarda), `--with-raw`, `--roll`, `--out`; DCIM klasör geçişini doğru sayar.
+  `--selftest` `test/run.sh` içinde
+- Testler: `CoreTests` 13 yeni test (`testRoll*`, `testFilmMeta*`, `testProfileStore*`, `testCardIndex*`,
+  `testFormatCheck`, `testMeterNeedle`, `testStarterShelves`, `testRecentList`)
+
+### Diğer PMCA gövdeleri için hazırlık
+
 - **Sensör tablosu (BODIES F1):** `core/SensorTable`, PMCA'lı 28 gövdenin sensör genişliği (APS-C 23.5, FF 35.6–35.9,
   1" 13.2, 1/2.3" 6.17 mm), model adına tam eşleşme; bilinmeyen gövde APS-C'ye düşer. `Caps.sensorWidthMm` NPF piksel
   aralığında kullanılıyor (a6000/a6500 sonucu değişmedi). Cihaz bilgisi → "Sensör genişliği". Test:
