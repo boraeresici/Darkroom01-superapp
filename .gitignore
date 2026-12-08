@@ -12,8 +12,9 @@ app/keys/
 # third-party reference clones (own licences, GPL-3 Recipe Lab among them); see app/NOTICE.md
 refs/
 
-# LUT files are analysed on the laptop only (02_tarifler_ve_renk.md)
+# LUT files are analysed on the laptop only. Exception: the test LUTs we generate (mkcard.py, MIT)
 *.cube
+!docs/specs/fixtures/develop/*.cube
 app/tools/lut_results/*.png
 
 .DS_Store
