@@ -69,10 +69,28 @@ public final class Modes {
         }) {
             @Override public String hint() { return Lang.t("Menus and messages; the menu restarts from the top", "Menüler ve bildirimler; menü baştan açılır"); }
         });
-        p.add(new Menu.ToggleItem(a.keyMap().withKey(Lang.t("Grid", "Izgara"), pmca.superapp.ui.KeyMap.Action.C1), Strings.ON, Strings.OFF, new Menu.Toggle() {
-            public boolean get() { return hud.grid; }
-            public void set(boolean v) { hud.grid = v; a.savePrefs(); hud.invalidate(); }
-        }));
+        p.add(new Menu.ChoiceItem(a.keyMap().withKey(Lang.t("Grid", "Izgara"), pmca.superapp.ui.KeyMap.Action.C1), new Menu.Choices() {
+            public int size() { return 3; }
+            public String label(int i) {
+                return i == 0 ? Strings.OFF : i == 1 ? Lang.t("Thirds", "Üçte bir") : Lang.t("Card (GRID.TXT)", "Kart (GRID.TXT)");
+            }
+            public int current() { return !hud.grid ? 0 : hud.gridCustom ? 2 : 1; }
+            public void choose(int i) {
+                hud.grid = i > 0;
+                hud.gridCustom = i == 2;
+                if (i == 2) {
+                    hud.customGrid = a.loadGrid();
+                    if (hud.customGrid.isEmpty()) a.toast(Lang.t("No lines in ", "Çizgi yok: ") + pmca.superapp.core.GridSpec.FILE + Lang.t(": thirds shown", "; üçte bir gösteriliyor"));
+                    else if (hud.customGrid.skipped > 0) a.toast(hud.customGrid.skipped + Lang.t(" grid lines skipped", " ızgara satırı atlandı"));
+                }
+                a.savePrefs();
+                hud.invalidate();
+            }
+        }) {
+            @Override public String hint() {
+                return Lang.t("Card grid: v 0.5 / h 0.382 / l x1 y1 x2 y2 / c x y r, fractions of the frame", "Kart ızgarası: v 0.5 / h 0.382 / l x1 y1 x2 y2 / c x y r, çerçevenin oranı");
+            }
+        });
         p.add(new Menu.ChoiceItem(a.keyMap().withKey(Lang.t("Frame", "Çerçeve"), pmca.superapp.ui.KeyMap.Action.C2), new Menu.Choices() {
             public int size() { return HudView.FRAMES.length; }
             public String label(int i) { return HudView.frameName(i); }
@@ -115,12 +133,16 @@ public final class Modes {
             public int current() { return la.peakColorIdx; }
             public void choose(int i) { la.peakColorIdx = i; la.applySettings(); a.savePrefs(); }
         }));
-        p.add(new Menu.ToggleItem(Lang.t("False colour", "False color"), Strings.ON, Strings.OFF, new Menu.Toggle() {
-            public boolean get() { return la.falseColor; }
-            public void set(boolean v) { la.falseColor = v; la.applySettings(); a.savePrefs(); }
+        p.add(new Menu.ChoiceItem(Lang.t("Colour map", "Renk haritası"), new Menu.Choices() {
+            public int size() { return 3; }
+            public String label(int i) { return LiveAnalysis.mapLabel(i); }
+            public int current() { return la.colorMap; }
+            public void choose(int i) { la.colorMap = i; la.applySettings(); a.savePrefs(); }
         }) {
             @Override public String hint() {
-                return Lang.t("Exposure map: purple/blue shadows, green mid grey, pink skin, yellow/red highlights", "Pozlama haritası: mor/mavi gölge, yeşil orta gri, pembe ten, sarı/kırmızı patlama");
+                return la.colorMap == LiveAnalysis.MAP_EL_ZONE
+                        ? Lang.t("One colour per stop from 18 % grey (grey = 0, blue under, yellow/orange over, red clipped)", "18 % griye göre her durak bir renk (gri = 0, mavi altı, sarı/turuncu üstü, kırmızı patlama)")
+                        : Lang.t("False colour: purple/blue shadows, green mid grey, pink skin, yellow/red highlights", "False color: mor/mavi gölge, yeşil orta gri, pembe ten, sarı/kırmızı patlama");
             }
         });
         p.add(new Menu.Item(Lang.t("Live frames", "Canlı kare")) {
@@ -158,7 +180,7 @@ public final class Modes {
     static Menu.Page about(final SuperActivity a) {
         Menu.Page p = new Menu.Page(Strings.ABOUT);
         p.browseAll = true;
-        p.add(new Menu.InfoItem("Darkroom Super App", appVersion(a)));
+        p.add(new Menu.InfoItem("Darkroom[01]", appVersion(a)));
         p.add(new Menu.InfoItem(Lang.t("This body", "Bu gövde"), thisBody(a)));
         p.add(new Menu.InfoItem(Lang.t("Made for", "Hedef gövdeler"), BodyList.names(BodyList.Status.TARGET)));
         final java.util.List<BodyList.Body> untested = BodyList.withStatus(BodyList.Status.UNTESTED);

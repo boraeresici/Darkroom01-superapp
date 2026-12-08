@@ -1,6 +1,6 @@
 # Üçüncü taraf atıfları
 
-Darkroom Super App MIT lisanslıdır (`../LICENSE`). Aşağıdaki MIT lisanslı projelerden **kalıp ve veri** alındı (refs/ altında klonlu).
+Darkroom[01] MIT lisanslıdır (`../LICENSE`). Aşağıdaki MIT lisanslı projelerden **kalıp ve veri** alındı (refs/ altında klonlu).
 MIT lisansı, telif satırının ve lisans metninin korunmasını ister. Kod kopyalanan projelerin tam metni `licenses/` altında
 (repoya girer); diğerleri için `../refs/<proje>/LICENSE*`.
 

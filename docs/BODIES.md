@@ -1,6 +1,6 @@
 # Body checklist
 
-Darkroom Super App is built for the **a6000** and **a6500** ([README → Compatibility](../README.md#compatibility)).
+Darkroom[01] is built for the **a6000** and **a6500** ([README → Compatibility](../README.md#compatibility)).
 The same APK should install on every other body that has PlayMemories Camera Apps, because the code does not branch on
 the model name: Sony classes are found at run time, key codes are read by name, a6500-only calls go through reflection
 (`ScalarCompat`), and each menu offers only what the body reports (`Caps`). Every body below except the two targets is

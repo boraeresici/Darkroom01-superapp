@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/boraeresici/Darkroom01-superapp/docs/specs/content-item.schema.json",
+  "title": "Darkroom[01] content item, version 1",
+  "description": "One shot (JPEG, RAW or both) as any source describes it: a card scan, the camera app's index, PTP or UPnP. Readers fill what their source knows; unknown is null.",
+  "type": "object",
+  "required": ["id", "name", "files"],
+  "properties": {
+    "id": {"type": "string", "description": "source:unique, e.g. 'card:100-09997'"},
+    "dir": {"type": ["integer", "null"], "minimum": 100, "maximum": 999},
+    "file": {"type": ["integer", "null"], "minimum": 0, "maximum": 9999},
+    "name": {"type": "string", "description": "DCF name '100MSDCF/DSC09997'"},
+    "date": {"type": ["string", "null"], "description": "local 'yyyy-MM-ddTHH:mm:ss' (EXIF DateTimeOriginal), no zone"},
+    "rec_order": {"type": ["integer", "null"], "description": "the body's recording order when known"},
+    "group": {
+      "type": ["object", "null"],
+      "properties": {
+        "type": {"enum": ["burst", "timelapse", "bracket"]},
+        "id": {"type": ["string", "null"]},
+        "representative": {"type": "boolean"}
+      }
+    },
+    "rating": {"type": "integer", "minimum": 0, "maximum": 5},
+    "protected": {"type": "boolean"},
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": {
+          "kind": {"enum": ["jpeg", "raw", "heif", "video"]},
+          "path": {"type": ["string", "null"], "description": "source-relative path, e.g. 'DCIM/100MSDCF/DSC09997.ARW'"},
+          "size": {"type": ["integer", "null"]}
+        }
+      }
+    },
+    "roll": {"type": ["string", "null"], "description": "roll id, roll.md"},
+    "frame": {"type": ["integer", "null"], "minimum": 1},
+    "flag": {"enum": ["keep", "ok", "ng", null], "description": "frames.md"}
+  }
+}

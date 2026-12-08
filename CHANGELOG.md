@@ -4,9 +4,33 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
-## Yayımlanmamış
+## 0.5.1 — 2026-12-08
 
-_(boş)_
+- **Ad: Darkroom[01]** ("Darkroom zero-one"), slug / CLI `darkroom01`. Kamera menüsünde ve uygulama listesinde
+  "Darkroom[01]", APK `darkroom01-<sürüm>.apk`. Paket `pmca.superapp` ve karttaki `DARKROOM/` klasörü aynı kaldı
+  (güncelleme eskisinin üstüne kurulur, profiller ve rulolar korunur). Eşlik eden uygulama: Darkroom[01] Remote
+
+0.6'nın kamerasız kısmı (prd/10 D-2…D-5). Rulo ekranları cihaz denemelerinden sonra.
+
+- **EL Zone:** canlı yardımda "Renk haritası" seçimi (Kapalı / False color / EL Zone). EL Zone 18 % griye göre her durağa
+  bir renk verir (−6…+3, 250 üstü kırmızı = patlama); sRGB ters eğrisiyle hesaplanır, kameranın ton eğrisi ⚠.
+  `LiveAnalysis.elStop / elZone`, tercih `colorMap` (eski `falseColor` tercihi okunur)
+- **Ayar paketleri:** Profiller sayfasında "+ Ayar paketi kaydet": tarif + EV, ISO, çekim modu, odak modu, uzun
+  pozlama NR (`core/SettingsPack`, `packs.txt`). Yüklerken yalnız farklı olanlar `Flat.restoreOrder` sırasıyla yazılır;
+  kalite (`storage-fmt`) hiçbir zaman pakete girmez. Paket satırındaki beyaz liste dışı anahtarlar atılır
+- **Kart ızgarası:** Ekran → Izgara: Kapalı / Üçte bir / Kart (`DARKROOM/GRID.TXT`: `v`, `h`, `l`, `c` satırları,
+  çerçeve oranı). Hatalı satırlar sayılıp atlanır, en fazla 64 öğe (`core/GridSpec`)
+- **Kare işaretleri (çekirdek):** `core/FrameNotes`: KEEP / OK / NG, `DARKROOM/FRAMES.CSV` (son satır kazanır). Ekran
+  rulo modu ile
+- **Kart dosyası şemaları:** `docs/specs/`: `roll.md` (ROLL.TXT, ROLLS.CSV, rulonun kareleri), `frames.md`
+  (FRAMES.CSV), `film-meta.md`, `content-item.schema.json`. Her şemanın sürümü var; eski okuyucuyu bozan değişiklik
+  sürümü artırır. Darkroom[01] Remote ve başka araçlar bunları okur
+- **Ortak test kartı:** `docs/specs/fixtures/card` + `expected.json` (`app/tools/mkcard.py`): biten, atılan ve açık
+  rulo, klasör geçen rulo, JPEG+RAW / yalnız JPEG / yalnız RAW, rulosuz kareler, gömülü önizlemeli sentetik ARW.
+  `CoreTests.testSpecFixture` (Java ROLLS.CSV satırını aynen yazar) ve `mkcard.py --check` (`darkroom_contact.py`
+  aynı kareleri bulur) `test/run.sh` içinde
+- Testler: `CoreTests` +5 (`testElZoneStops`, `testFrameNotes`, `testSettingsPackWhiteList`, `testGridSpec`,
+  `testSpecFixture`), `ModeTests.testSettingsPackSaveAndLoad`
 
 ## 0.5.0 (2026-12-08, test build `dist/Darkroom-Superapp-0.5.0.apk`), kamerada denenmedi
 

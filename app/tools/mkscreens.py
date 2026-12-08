@@ -59,7 +59,7 @@ toast = ('<rect x="16" y="414" width="428" height="48" rx="7" fill="#303030" fil
 svg("live.svg", scene() + mask + grid + status + hist + toast, "Canlı görüntü: ızgara, 2.39:1 çerçeve, histogram, durum")
 
 # 2. main menu
-svg("menu.svg", scene() + menu("Darkroom — Modlar  (1/12)", [
+svg("menu.svg", scene() + menu("Darkroom[01] — Modlar  (1/12)", [
     ("Recipe (renk)", "›", "sel"), ("Profiller", "›"), ("Interval / time-lapse", "›"), ("Focus stack", "›"),
     ("Pozlama bracket", "›"), ("Bulb zamanlayıcı", "›"), ("Astro", "›"), ("Temiz HDMI çıkışı", "›")]), "Ana menü")
 

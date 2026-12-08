@@ -52,13 +52,14 @@ public final class LiveAssist {
     private volatile String stat = "";
 
     public int zebraIdx, peakIdx, peakColorIdx;
-    public boolean falseColor;
+    /** LiveAnalysis.MAP_OFF / MAP_FALSE / MAP_EL_ZONE. */
+    public int colorMap;
 
     public LiveAssist(Sink sink) { this.sink = sink; }
 
-    /** Applies zebraIdx / peakIdx / peakColorIdx / falseColor; a change also clears a failure. */
+    /** Applies zebraIdx / peakIdx / peakColorIdx / colorMap; a change also clears a failure. */
     public synchronized void applySettings() {
-        settings = LiveAnalysis.Settings.of(zebraIdx, peakIdx, peakColorIdx, falseColor);
+        settings = LiveAnalysis.Settings.of(zebraIdx, peakIdx, peakColorIdx, colorMap);
         failed = null;
         update();
     }

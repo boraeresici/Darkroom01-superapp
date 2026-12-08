@@ -11,6 +11,9 @@ public interface Host {
 
     ProfileStore profiles();
 
+    /** Settings packs (recipe + shooting settings), PACKS.TXT. */
+    pmca.superapp.core.SettingsPack.Store packs();
+
     /** Call after anything that wrote camera settings (keeps the crash backup current). */
     void settingsWritten();
 

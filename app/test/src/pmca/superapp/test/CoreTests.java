@@ -7,6 +7,10 @@ import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.core.CardIndex;
 import pmca.superapp.core.FilmMeta;
 import pmca.superapp.core.FormatCheck;
+import pmca.superapp.core.FrameNotes;
+import pmca.superapp.core.GridSpec;
+import pmca.superapp.core.LiveAnalysis;
+import pmca.superapp.core.SettingsPack;
 import pmca.superapp.core.MeterNeedle;
 import pmca.superapp.core.Roll;
 import pmca.superapp.core.Flat;
@@ -1176,5 +1180,103 @@ public final class CoreTests {
         eq("+1.3", MeterNeedle.evText(4), "ev text");
         eq("−0.7", MeterNeedle.evText(-2), "negative");
         eq("0.0", MeterNeedle.evText(0), "zero");
+    }
+
+    // ---------------------------------------------------------------- 0.6 core (prd/10 D-2…D-5)
+
+    static void testElZoneStops() {
+        eq(0, LiveAnalysis.elStop(118), "sRGB 18 % grey is stop 0");
+        eq(-1, LiveAnalysis.elStop(86), "about one stop under");
+        eq(1, LiveAnalysis.elStop(160), "about one stop over");
+        eq(-6, LiveAnalysis.elStop(0), "black floors at -6");
+        eq(99, LiveAnalysis.elStop(252), "clipped");
+        eq(LiveAnalysis.EL_CLIPPED, LiveAnalysis.elZone(255), "clipped colour");
+        int prev = -99;
+        for (int y = 0; y < 250; y++) { int st = LiveAnalysis.elStop(y); ok(st >= prev, "monotonic at " + y); prev = st; }
+        LiveAnalysis.Settings s = LiveAnalysis.Settings.of(0, 0, 0, LiveAnalysis.MAP_EL_ZONE);
+        ok(s.elZone && !s.falseColor && s.any(), "EL Zone setting");
+        int[] px = {0xFF767676}, luma = new int[1], out = new int[1];
+        LiveAnalysis.analyse(px, luma, out, 1, 1, s);
+        eq(LiveAnalysis.elZone(0x76), out[0], "analyse uses the EL map");
+        eq("EL Zone", LiveAnalysis.mapLabel(LiveAnalysis.MAP_EL_ZONE), "label");
+    }
+
+    static void testFrameNotes() {
+        eq(FrameNotes.KEEP, FrameNotes.next(null), "first press");
+        eq(FrameNotes.OK, FrameNotes.next(FrameNotes.KEEP), "cycle");
+        eq(FrameNotes.CLEAR, FrameNotes.next(FrameNotes.NG), "back to none");
+        List<String> lines = new ArrayList<String>();
+        lines.add(FrameNotes.CSV_HEADER);
+        lines.add(FrameNotes.row("R0001", 3, "100MSDCF/DSC00003", FrameNotes.KEEP, "2026-12-08T14:05"));
+        lines.add(FrameNotes.row("R0001", 4, "", FrameNotes.NG, "t"));
+        lines.add(FrameNotes.row("R0002", 3, "", FrameNotes.OK, "t"));
+        lines.add(FrameNotes.row("R0001", 3, "", FrameNotes.OK, "t"));    // newer mark wins
+        lines.add(FrameNotes.row("R0001", 4, "", FrameNotes.CLEAR, "t")); // cleared
+        lines.add("R0001,x,,keep,t");                                     // damaged row
+        Map<Integer, String> m = FrameNotes.marks(lines, "R0001");
+        eq("{3=ok}", m.toString(), "marks");
+        eq(FrameNotes.KEEP, FrameNotes.marks(java.util.Collections.singletonList("\"R,1\",1,,keep,t"), "R,1").get(1), "quoted roll id");
+    }
+
+    /** docs/specs/fixtures/card (app/tools/mkcard.py): the open roll and the frame marks read as expected.json says. */
+    static void testSpecFixture() throws Exception {
+        String dir = System.getProperty("specs.dir");
+        if (dir == null) {
+            System.out.println("       (docs/specs fixture check skipped: no -Dspecs.dir)");
+            return;
+        }
+        java.nio.file.Path card = java.nio.file.Paths.get(dir, "fixtures", "card", "DARKROOM");
+        java.nio.charset.Charset utf8 = java.nio.charset.Charset.forName("UTF-8");
+        Roll open = Roll.parse(java.nio.file.Files.readAllLines(card.resolve("ROLL.TXT"), utf8).get(0));
+        eq("R0003", open.id, "open roll id");
+        eq("Mono 400; pushed=1", open.film, "escaped film name");
+        eq(24, open.frames, "frames");
+        eq(1, open.shot, "shot");
+        ok(open.blind && !open.lock, "blind, not locked");
+        eq(9L, open.rec0, "rec0");
+        eq("101MSDCF/DSC00004", open.firstFile, "first");
+        eq(open.toLine(), java.nio.file.Files.readAllLines(card.resolve("ROLL.TXT"), utf8).get(0), "ROLL.TXT round trip");
+        List<String> frames = java.nio.file.Files.readAllLines(card.resolve("FRAMES.CSV"), utf8);
+        eq(FrameNotes.CSV_HEADER, frames.get(0), "FRAMES.CSV header");
+        eq("{1=ok, 3=ng}", new java.util.TreeMap<Integer, String>(FrameNotes.marks(frames, "R0001")).toString(), "R0001 marks");
+        eq("{1=keep}", FrameNotes.marks(frames, "R0003").toString(), "R0003 marks");
+        List<String> rolls = java.nio.file.Files.readAllLines(card.resolve("ROLLS.CSV"), utf8);
+        eq(Roll.CSV_HEADER, rolls.get(0), "ROLLS.CSV header");
+        Roll r1 = new Roll("R0001", "Portrait, warm", 12, "2026-12-08T14:02");
+        r1.onFrames(6); r1.setPush(1); r1.viewed = 2; r1.edited = true;
+        r1.firstFile = "100MSDCF/DSC09997"; r1.lastFile = "101MSDCF/DSC00003";
+        eq(rolls.get(1), r1.csvRow("2026-12-08T15:00", r1.endedHow(), 400), "ROLLS.CSV row as the camera writes it");
+    }
+
+    static void testSettingsPackWhiteList() {
+        Map<String, String> cam = Flat.split("color-mode=mono;contrast=2;exposure-compensation=-3;storage-fmt=raw;iso-sensitivity=800;preview-size=640x480;drive-mode=single");
+        Map<String, String> pack = SettingsPack.capture(cam);
+        ok(!pack.containsKey("storage-fmt") && !pack.containsKey("preview-size"), "only white-listed keys: " + pack);
+        eq("mono", pack.get("color-mode"), "recipe key");
+        eq("800", pack.get("iso-sensitivity"), "shooting key");
+        Map<String, String> now = Flat.split("color-mode=standard;contrast=2;exposure-compensation=0;storage-fmt=jpeg;iso-sensitivity=800;drive-mode=single");
+        Map<String, String> plan = SettingsPack.plan(pack, now);
+        eq("{color-mode=mono, exposure-compensation=-3}", plan.toString(), "only differences, in Flat.restoreOrder (EV is a recipe extra)");
+        Map<String, String> noIso = Flat.split("color-mode=standard");
+        eq("{color-mode=mono}", SettingsPack.plan(pack, noIso).toString(), "keys the body lacks are skipped");
+        Object[] back = SettingsPack.parse(SettingsPack.serialize("Gece\tpaketi", pack));
+        eq("Gece paketi", back[0], "name cleaned");
+        eq(pack, back[1], "round trip");
+        eq(null, SettingsPack.parse("# comment"), "comment");
+        eq("{contrast=1}", SettingsPack.parse("x\tcontrast=1;storage-fmt=raw;format=1")[1].toString(), "hand-edited junk dropped");
+    }
+
+    static void testGridSpec() {
+        GridSpec g = GridSpec.parse("# golden\nv 0.382\nh 0.618 # comment\nl 0 0 1 1\nc 0.5 0.5 0.1\nv 1.5\nx 1\nl 0 0 1\n\n");
+        eq(4, g.elements.size(), "four good lines");
+        eq(3, g.skipped, "three bad lines");
+        eq("l 0.382 0.0 0.382 1.0", g.elements.get(0).toString(), "vertical");
+        eq('c', g.elements.get(3).kind, "circle");
+        ok(GridSpec.parse(null).isEmpty(), "no file");
+        StringBuilder many = new StringBuilder();
+        for (int i = 0; i < 70; i++) many.append("h 0.5\n");
+        GridSpec m = GridSpec.parse(many.toString());
+        eq(GridSpec.MAX, m.elements.size(), "capped");
+        eq(70 - GridSpec.MAX, m.skipped, "over the cap counted");
     }
 }

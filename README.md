@@ -1,4 +1,6 @@
-# Darkroom Super App
+# Darkroom[01]
+
+*Pronounced "Darkroom zero-one". Slug / CLI name: `darkroom01`. Companion app in development: Darkroom[01] Remote.*
 
 > [!CAUTION]
 > **Not safe to use yet.** Development of the current feature set is complete and the project is now at the
@@ -15,7 +17,7 @@
 bulb timer, an astro helper, clean HDMI and a HUD. It runs on PlayMemories Camera Apps / OpenMemories and brings
 together what the camera's own menus lack or do only halfway.
 
-> **Status:** 0.5.0 test build ([`dist/Darkroom-Superapp-0.5.0.apk`](dist/)). The code and its JVM tests are done; **nothing
+> **Status:** 0.5.1 test build ([`dist/darkroom01-0.5.1.apk`](dist/)). The code and its JVM tests are done; **nothing
 > has run on a camera yet.** Everything marked ⚠ is waiting for verification on the body.
 
 <table>
@@ -124,6 +126,8 @@ camera even while the menu is open.
 - Load, update (overwrite with the current settings) and delete.
 - Starter recipes derived from film tones: soft negative, cool chrome, warm portrait, hard mono, two instant-film
   looks, warm Polaroid, faded cool, portrait film, night mono, and a reset to Standard.
+- **Settings packs:** the recipe plus EV, ISO, drive mode, focus mode and long-exposure NR, saved under a name and
+  loaded back in one step. Only the settings that differ are written; the picture quality is never part of a pack.
 
 **LUT analysis (laptop only):** `app/tools/lut_fit.py` turns a `.cube` / HaldCLUT film LUT into recipe settings. It
 also lists what the camera cannot reproduce, such as split toning or lifted blacks, and gives a second version that
@@ -135,6 +139,8 @@ counting for 12 / 24 / 36 frames or unlimited, push / pull, a roll file that sur
 (`DARKROOM/ROLLS.CSV`), JPEG / RAW pairing from the card index and quality warnings (RAW only means no film look).
 On a laptop, `app/tools/darkroom_contact.py` turns that log and the DCIM folder into one folder per roll with a
 contact sheet; the originals are never changed. The shelf, roll screens and meter needle come after the camera tests.
+The card files are documented in [docs/specs](docs/specs/README.md) so other programs can read them too, with a
+small test card that the Java code, `darkroom_contact.py` and the companion app are all tested against.
 
 ### Sequences
 
@@ -188,15 +194,19 @@ contact sheet; the originals are never changed. The shelf, roll screens and mete
 **Live exposure and focus aids** ⚠: computed in software from the live view.
 - **Zebra** stripes above 70–100 % brightness.
 - **Focus peaking** in three sensitivities and four colours, for manual focus.
-- **False colour** exposure map: purple/blue shadows, green middle grey, pink skin tones, yellow/red highlights
-  close to clipping.
+- **Colour map**, one of two:
+  - **False colour**: purple/blue shadows, green middle grey, pink skin tones, yellow/red highlights close to
+    clipping.
+  - **EL Zone**: one colour per stop from 18 % grey (−6 to +3), red where it clips. A JPEG frame holds only about
+    2.5 stops above grey, so the scale ends there.
 - Frames come from the camera's preview sequence (JPEG, about 4 per second) and are analysed on a background
   thread.
 - The aids pause while the menu is open, during sequences and while the shutter button is pressed, so the
   camera never shoots with the preview sequence running.
 
 **HUD**
-- Rule-of-thirds grid and aspect frames (2.39:1, 16:9, 4:5, 1:1).
+- Rule-of-thirds grid, or your own grid from `DARKROOM/GRID.TXT` on the card (vertical and horizontal lines,
+  free lines and circles, as fractions of the frame), and aspect frames (2.39:1, 16:9, 4:5, 1:1).
 - Live luminance histogram.
 - Level line on the a6500 (green within ±1°).
 - **Red night UI** for astro work. It changes only the app's overlay, not the live view.
@@ -256,12 +266,12 @@ The ready-made APK of the current version is in [`dist/`](dist/):
 
 | File | |
 |---|---|
-| `dist/Darkroom-Superapp-0.5.0.apk` | Darkroom Super App 0.5.0, package `pmca.superapp`, v1-signed |
+| `dist/darkroom01-0.5.1.apk` | Darkroom[01] 0.5.1, package `pmca.superapp`, v1-signed |
 | `dist/SHA256SUMS` | Checksum: `shasum -a 256 -c SHA256SUMS` inside `dist/` |
 
 Before installing, read the warning at the top. Use a card with nothing you need on it, and keep a spare battery.
 
-- **a6000** (firmware 3.21): `pmca-console install -f dist/Darkroom-Superapp-0.5.0.apk` over USB
+- **a6000** (firmware 3.21): `pmca-console install -f dist/darkroom01-0.5.1.apk` over USB
   ([Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE)).
 - **a6500** (firmware 1.06): the plain USB installer is closed on this firmware. The path read from the
   Sony-PMCA-RE source, **not tried yet**:
@@ -310,14 +320,16 @@ warning at the top).
 | Screen dimming | ⬜ | ⬜ | |
 | HUD: grid, frames, histogram | ⬜ | ⬜ | |
 | Level line | ➖ | ⬜ | Roll unit and sign |
-| Zebra / focus peaking / false colour | ⬜ | ⬜ | a6500 may give no frames |
+| Zebra / focus peaking / false colour / EL Zone | ⬜ | ⬜ | a6500 may give no frames |
+| Settings packs (save, load) | ⬜ | ⬜ | |
+| Card grid (GRID.TXT) | ⬜ | ⬜ | |
 | Own shutter while zebra is on | ⬜ | ⬜ | |
 
 ## Versions
 
 | | |
 |---|---|
-| Darkroom Super App | **0.5.0** test build, not camera-tested (`VERSION`). History: [CHANGELOG.md](CHANGELOG.md) |
+| Darkroom[01] | **0.5.1** test build, not camera-tested (`VERSION`). History: [CHANGELOG.md](CHANGELOG.md) |
 | Package | `pmca.superapp` (unchanged, so updates install over earlier versions) |
 | a6000 | firmware 3.21, Android 2.3.7 / API 10, install with `pmca-console install` |
 | a6500 | firmware 1.06, Android 4.1.2 / API 16, install through `pmca-console updatershell` |
@@ -328,8 +340,8 @@ warning at the top).
 
 ```sh
 cd app
-./build.sh test      # JVM tests + build + checks → build/superapp.apk and build/Darkroom-Superapp-<version>.apk
-./build.sh dist      # the same, then copies the APK to dist/Darkroom-Superapp-<version>.apk with its SHA-256
+./build.sh test      # JVM tests + build + checks → build/superapp.apk and build/darkroom01-<version>.apk
+./build.sh dist      # the same, then copies the APK to dist/darkroom01-<version>.apk with its SHA-256
 ```
 
 - **Sony API stub:** the build compiles against `scalar-common-stub.jar`, taken from firmware analysis and kept out
@@ -343,9 +355,10 @@ cd app
 ## Repository layout
 
 ```
-app/          the app: src/, test/, tools/ (apicheck, verify, lut_fit, darkroom_contact, mkscreens, mkmocks), licenses/, build.sh
+app/          the app: src/, test/, tools/ (apicheck, verify, lut_fit, darkroom_contact, mkcard, mkscreens, mkmocks), licenses/, build.sh
 dist/         the test build of the current version (APK + SHA256SUMS)
 docs/BODIES.md  body checklist: other PMCA bodies, install routes, hidden features, fix plan
+docs/specs/   card file specs (rolls, frame marks, film info, content item) + shared test card
 docs/img/     README sample screens (SVG, generated by app/tools/mkscreens.py)
 ```
 
@@ -372,5 +385,6 @@ test builds in `dist/` are not stable releases. Camera test results are added to
 - [MIT License](LICENSE). Parts taken from other MIT-licensed projects (OM-Kamera, pmca-timelapse, OpenMemories
   and others) keep their own copyright notices: they are credited in [app/NOTICE.md](app/NOTICE.md), with their
   license texts in `app/licenses/`. No GPL-licensed code is used.
-- Other apps named "Darkroom" exist (for example an iOS photo editor). This open-source camera tool has no relation
-  to them.
+- Other products with "Darkroom" in their name exist (for example an iOS photo editor, and HNGSeries' "Darkrooms"
+  film-simulation app). Darkroom[01] has no relation to them. Film and brand names used to describe a look belong
+  to their owners; no affiliation is implied.

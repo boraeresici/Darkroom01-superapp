@@ -2,7 +2,7 @@
 # Super App build: javac -> d8 --min-api 10 -> aapt -> zipalign -> apksigner (v1 only).
 # Pipeline from 00_on_kontrol.md §6. No Gradle.
 #
-#   ./build.sh            build + checks  -> build/superapp.apk and build/Darkroom-Superapp-<version>.apk
+#   ./build.sh            build + checks  -> build/superapp.apk and build/darkroom01-<version>.apk
 #   ./build.sh test       also run the JVM unit tests first
 #   ./build.sh dist       tests + build, then copy the APK to ../dist/ with its SHA-256 (the test build in the repo)
 #
@@ -78,15 +78,15 @@ echo "== apksigner (v1 only)"
 
 echo "== verify"
 "$APP/tools/verify.sh" "$APK"
-# File name of the shipped APK: the app's name (the label on the camera is "Darkroom Super App").
-APK_NAME="Darkroom-Superapp-$VERSION.apk"
+# File name of the shipped APK: the app's slug (the label on the camera is "Darkroom[01]").
+APK_NAME="darkroom01-$VERSION.apk"
 cp "$APK" "$OUT/$APK_NAME"
 echo "versioned copy: build/$APK_NAME"
 
 if [[ "${1:-}" == "dist" ]]; then
   DIST="$APP/../dist"
   mkdir -p "$DIST"
-  rm -f "$DIST"/darkroom-*.apk "$DIST"/Darkroom-Superapp-*.apk
+  rm -f "$DIST"/darkroom-*.apk "$DIST"/Darkroom-Superapp-*.apk "$DIST"/darkroom01-*.apk
   NAME="$APK_NAME"
   cp "$APK" "$DIST/$NAME"
   (cd "$DIST" && shasum -a 256 "$NAME" > SHA256SUMS)

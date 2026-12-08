@@ -1,6 +1,7 @@
 package pmca.superapp;
 
 import pmca.superapp.core.Lang;
+import pmca.superapp.core.LiveAnalysis;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.os.Bundle;
@@ -65,6 +66,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     private KeyMap keys;
     private SessionGuard guard;
     private ProfileStore profiles;
+    private pmca.superapp.core.SettingsPack.Store packs;
     private SharedPreferences prefs;
     private SurfaceView surface;
     private FakePreviewView fakePreview;
@@ -102,6 +104,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         Lang.set(prefs.getString("lang", Lang.EN)); // English unless Turkish was chosen
         Strings.apply();
         profiles = new ProfileStore(new File(getFilesDir(), "profiles.txt"));
+        packs = new pmca.superapp.core.SettingsPack.Store(new File(getFilesDir(), "packs.txt"));
         guard = new SessionGuard(new File(getFilesDir(), "session_backup.txt"));
         keys = new KeyMap(Platform.isSony());
 
@@ -119,6 +122,8 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         }
         hud = new HudView(this);
         hud.grid = prefs.getBoolean("grid", true);
+        hud.gridCustom = prefs.getBoolean("gridCustom", false);
+        if (hud.gridCustom) hud.customGrid = loadGrid();
         hud.frame = prefs.getInt("frame", 0);
         hud.histogram = prefs.getBoolean("hist", true);
         hud.level = prefs.getBoolean("level", true);
@@ -135,7 +140,8 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         assist.zebraIdx = prefs.getInt("zebra", 0);
         assist.peakIdx = prefs.getInt("peak", 0);
         assist.peakColorIdx = prefs.getInt("peakColor", 0);
-        assist.falseColor = prefs.getBoolean("falseColor", false);
+        // 0.6: "colorMap" (off / false colour / EL Zone) replaces the "falseColor" switch.
+        assist.colorMap = prefs.getInt("colorMap", prefs.getBoolean("falseColor", false) ? LiveAnalysis.MAP_FALSE : LiveAnalysis.MAP_OFF);
         assist.applySettings();
         menu = new MenuView(this);
         root.addView(menu, full);
@@ -372,6 +378,13 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
 
     public ProfileStore profiles() { return profiles; }
 
+    public pmca.superapp.core.SettingsPack.Store packs() { return packs; }
+
+    /** DARKROOM/GRID.TXT on the card, read now (the user edits it on a computer). */
+    public pmca.superapp.core.GridSpec loadGrid() {
+        return pmca.superapp.core.GridSpec.load(new File(android.os.Environment.getExternalStorageDirectory(), pmca.superapp.core.GridSpec.FILE));
+    }
+
     public void settingsWritten() {
         guard.noteWrites(writer());
         updateFakePreview();
@@ -530,11 +543,11 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     }
 
     public void savePrefs() {
-        prefs.edit().putBoolean("grid", hud.grid).putInt("frame", hud.frame)
+        prefs.edit().putBoolean("grid", hud.grid).putBoolean("gridCustom", hud.gridCustom).putInt("frame", hud.frame)
                 .putBoolean("hist", hud.histogram).putBoolean("red", Theme.isRed())
                 .putBoolean("level", hud.level)
                 .putInt("zebra", assist.zebraIdx).putInt("peak", assist.peakIdx)
-                .putInt("peakColor", assist.peakColorIdx).putBoolean("falseColor", assist.falseColor).commit();
+                .putInt("peakColor", assist.peakColorIdx).putInt("colorMap", assist.colorMap).commit();
     }
 
     public boolean rollSupported() { return rollSupported; }
