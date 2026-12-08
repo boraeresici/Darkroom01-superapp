@@ -17,7 +17,8 @@ import java.util.Map;
  *
  * Focal length comes from the lens (FocalLengthChangeListener / LensInfo, ⚠ raw unit, see
  * CameraMath.focalMm) or is entered by hand for manual lenses; aperture likewise. Pixel pitch is
- * the APS-C width over the widest picture size (Caps.pixelPitchUm).
+ * the sensor width (core.SensorTable by model, APS-C when unknown) over the widest picture size
+ * (Caps.pixelPitchUm).
  */
 final class AstroMode {
     private AstroMode() {}

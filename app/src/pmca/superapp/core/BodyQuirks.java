@@ -15,7 +15,7 @@ public final class BodyQuirks {
 
     /** a6000-generation body (API 10). */
     public static boolean isGen1(String model, int sdk) {
-        if (model != null && model.toUpperCase().indexOf("ILCE-6000") >= 0) return true;
+        if (model != null && model.toUpperCase(java.util.Locale.ROOT).indexOf("ILCE-6000") >= 0) return true;
         return sdk > 0 && sdk <= 10;
     }
 

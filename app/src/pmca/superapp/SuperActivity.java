@@ -352,13 +352,13 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         }
         boolean wasVisible = nav.isVisible();
         nav.handle(a);
-        if (wasVisible && !nav.isVisible()) toast(Strings.HINT_LIVE);
+        if (wasVisible && !nav.isVisible()) toast(keys.liveHint());
         refresh();
     }
 
     private void setMenuVisible(boolean v) {
         nav.setVisible(v);
-        if (!v) toast(Strings.HINT_LIVE);
+        if (!v) toast(keys.liveHint());
         refresh();
     }
 
@@ -473,6 +473,26 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         f.line("keys: mapped=" + keys.mappedScanCodes() + " iso=" + keys.isoScanCode() + " unknown=" + keys.unknownSummary());
         f.line("liveAssist: " + assist.status());
         f.line("roll: supported=" + rollSupported + " last=" + lastRoll + " display=" + (display == null ? "?" : display.activeDevice()));
+        // BODIES F0: what porting to another body needs, in one place.
+        f.line("");
+        f.line("== Porting (docs/BODIES.md)");
+        f.line("body: " + pmca.superapp.core.BodyList.describe(c.bodyName));
+        f.line("sensor: width=" + c.sensorWidthMm + " mm known=" + c.sensorKnown + " pixelPitch=" + c.pixelPitchUm() + " um");
+        try {
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            f.line("screen: metrics=" + dm.widthPixels + "x" + dm.heightPixels + " density=" + dm.density
+                    + " xdpi=" + dm.xdpi + " ydpi=" + dm.ydpi + " hud=" + hud.getWidth() + "x" + hud.getHeight());
+        } catch (Throwable t) {
+            f.line("screen !! " + t);
+        }
+        f.line("display: active=" + (display == null ? "?" : display.activeDevice())
+                + " (dump again with the eye at the finder: FINDER here means the body has one)");
+        f.line("live hint: " + keys.liveHint());
+        for (String k : keys.keyTable()) f.line("key " + k);
+        for (String l : pmca.superapp.core.CapsFormat.paramsMatching(cam.debugParams(),
+                "bulb", "exposure-mode", "scene-mode", "shutter-speed", "finder", "evf", "panel", "storage-fmt")) {
+            f.line("param " + l);
+        }
         f.sync();
         cam.dumpCaps(f);
         f.line("");

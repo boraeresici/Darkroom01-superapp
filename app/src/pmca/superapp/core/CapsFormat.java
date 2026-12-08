@@ -29,6 +29,27 @@ public final class CapsFormat {
 
     private CapsFormat() {}
 
+    /**
+     * Parameters whose key contains any of the needles (case-insensitive), sorted, one "key=value"
+     * per line. For the dump section that porting needs (BULB, exposure modes, finder), BODIES F0.
+     */
+    public static List<String> paramsMatching(Map<String, String> params, String... needles) {
+        List<String> out = new ArrayList<String>();
+        if (params == null) return out;
+        TreeMap<String, String> sorted = new TreeMap<String, String>();
+        for (Map.Entry<String, String> e : params.entrySet()) if (e.getKey() != null) sorted.put(e.getKey(), e.getValue());
+        for (Map.Entry<String, String> e : sorted.entrySet()) {
+            String k = e.getKey().toLowerCase(Locale.ROOT);
+            for (String n : needles) {
+                if (n != null && k.indexOf(n.toLowerCase(Locale.ROOT)) >= 0) {
+                    out.add(e.getKey() + "=" + e.getValue());
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
     public static String value(Object v) {
         return value(v, 0);
     }

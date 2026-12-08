@@ -2,6 +2,7 @@ package pmca.superapp.test;
 
 import pmca.superapp.camera.CameraMath;
 import pmca.superapp.camera.Caps;
+import pmca.superapp.core.BodyList;
 import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.core.Flat;
 import pmca.superapp.core.GreyCardWb;
@@ -14,6 +15,7 @@ import pmca.superapp.core.RgbMatrix;
 import pmca.superapp.core.WbShift;
 import pmca.superapp.core.Sequencer;
 import pmca.superapp.core.SessionGuard;
+import pmca.superapp.core.SensorTable;
 import pmca.superapp.ui.KeyMap;
 import pmca.superapp.ui.Menu;
 
@@ -816,6 +818,162 @@ public final class CoreTests {
         ok(!BodyQuirks.rawOnlyRisk("ILCE-6000", 10, "rawjpeg"), "RAW+JPEG fine");
         ok(!BodyQuirks.rawOnlyRisk("ILCE-6000", 10, null), "key absent");
         ok(!BodyQuirks.rawOnlyRisk("ILCE-6500", 16, "raw"), "a6500 not affected");
+    }
+
+    static void testSensorTable() {
+        eq(23.5, SensorTable.widthMm("ILCE-6000"), "a6000 APS-C");
+        eq(23.5, SensorTable.widthMm("ILCE-6500"), "a6500 APS-C");
+        eq(35.8, SensorTable.widthMm("ILCE-7"), "a7 full frame");
+        eq(35.9, SensorTable.widthMm("ILCE-7RM2"), "a7R II: exact match, not ILCE-7");
+        eq(35.6, SensorTable.widthMm("ILCE-7SM2"), "a7S II");
+        eq(13.2, SensorTable.widthMm("DSC-RX100M4"), "RX100 IV 1-inch");
+        eq(6.17, SensorTable.widthMm("DSC-HX90V"), "HX90V 1/2.3-inch");
+        eq(35.8, SensorTable.widthMm("  ilce-7m2 "), "trimmed, case-insensitive");
+        ok(SensorTable.known("NEX-6"), "NEX-6 known");
+        ok(!SensorTable.known("ILCE-6400"), "a6400 has no PMCA, not in the table");
+        ok(!SensorTable.known("ILCE-7X"), "no prefix match");
+        eq(SensorTable.APSC_WIDTH_MM, SensorTable.widthMm("ILCE-6400"), "unknown -> APS-C");
+        eq(SensorTable.APSC_WIDTH_MM, SensorTable.widthMm(""), "empty -> APS-C");
+        eq(SensorTable.APSC_WIDTH_MM, SensorTable.widthMm(null), "null -> APS-C");
+        eq(28, SensorTable.size(), "every PMCA body in docs/BODIES.md");
+
+        Caps c = new Caps();
+        eq(3.9, c.pixelPitchUm(), "APS-C default stays 3.9");
+        c.sensorWidthMm = SensorTable.widthMm("ILCE-7");
+        c.pictureWidthPx = 6000;
+        ok(Math.abs(c.pixelPitchUm() - 5.9667) < 0.001, "a7 24 MP pitch ~5.97: " + c.pixelPitchUm());
+        c.sensorWidthMm = SensorTable.widthMm("DSC-RX100M4");
+        c.pictureWidthPx = 5472;
+        ok(Math.abs(c.pixelPitchUm() - 2.4123) < 0.001, "RX100 IV 20 MP pitch ~2.41: " + c.pixelPitchUm());
+        c.pictureWidthPx = 0;
+        ok(Math.abs(c.pixelPitchUm() - 3.9 * 13.2 / 23.5) < 1e-9, "no width: default scaled to the sensor");
+        // NPF on full frame allows a longer exposure than the APS-C default at the same focal length.
+        double ff = CameraMath.npf(16, 2.8, SensorTable.widthMm("ILCE-7") * 1000.0 / 6000);
+        double apsc = CameraMath.npf(16, 2.8, 3.9);
+        ok(ff > apsc, "NPF longer on larger pixels: " + ff + " > " + apsc);
+    }
+
+    static void testBodyList() {
+        eq("a6000, a6500", BodyList.names(BodyList.Status.TARGET), "targets");
+        eq(26, BodyList.withStatus(BodyList.Status.UNTESTED).size(), "untested bodies");
+        eq("a7 II", BodyList.find(" ilce-7m2 ").name, "find trims and upper-cases");
+        ok(BodyList.find("ILCE-6400") == null, "no PMCA, not listed");
+        ok(BodyList.find(null) == null, "null");
+        eq("ILCE-6500 = a6500, target, sensor 23.5 mm", BodyList.describe("ILCE-6500"), "describe target");
+        eq("DSC-RX100M4 = RX100 IV, untested, sensor 13.2 mm", BodyList.describe("DSC-RX100M4"), "describe untested");
+        ok(BodyList.describe("ILCE-7M3").startsWith("unknown model \"ILCE-7M3\""), "describe unknown");
+        eq(23.2, SensorTable.widthMm("ILCE-5000"), "a5000 is 23.2 mm (Sony spec)");
+        Set<String> models = new HashSet<String>();
+        for (BodyList.Body b : BodyList.all()) {
+            ok(models.add(b.model), "model listed once: " + b.model);
+            eq(b.model, b.model.trim().toUpperCase(java.util.Locale.ROOT), "model stored normalised: " + b.model);
+        }
+        // Turkish default locale: "i".toUpperCase() is "İ"; lookups must not depend on it.
+        java.util.Locale was = java.util.Locale.getDefault();
+        try {
+            java.util.Locale.setDefault(new java.util.Locale("tr", "TR"));
+            ok(BodyList.find("ilce-7m2") != null, "lower-case model found under tr locale");
+            eq(35.8, SensorTable.widthMm("ilce-7m2"), "sensor under tr locale");
+        } finally {
+            java.util.Locale.setDefault(was);
+        }
+        // docs/BODIES.md table: exactly these models with the same sensor widths (run.sh passes the path).
+        String md = System.getProperty("bodies.md");
+        if (md == null) {
+            System.out.println("       (docs/BODIES.md check skipped: no -Dbodies.md)");
+            return;
+        }
+        Map<String, Double> doc = bodiesTable(md);
+        Map<String, Double> app = new LinkedHashMap<String, Double>();
+        for (BodyList.Body b : BodyList.all()) app.put(b.model, b.sensorMm);
+        eq(new java.util.TreeSet<String>(app.keySet()), new java.util.TreeSet<String>(doc.keySet()), "BODIES.md models = BodyList models");
+        for (Map.Entry<String, Double> e : app.entrySet()) eq(e.getValue(), doc.get(e.getKey()), "BODIES.md sensor of " + e.getKey());
+    }
+
+    /**
+     * Model name → sensor width from the "## 1. Bodies" table of docs/BODIES.md. Columns: Body, Model
+     * name, Sensor, …; "DSC-HX60(V)" stands for DSC-HX60 and DSC-HX60V.
+     */
+    static Map<String, Double> bodiesTable(String path) {
+        List<String> lines;
+        try {
+            lines = java.nio.file.Files.readAllLines(new File(path).toPath(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            throw new AssertionError("cannot read " + path + ": " + e);
+        }
+        Map<String, Double> out = new LinkedHashMap<String, Double>();
+        boolean in = false;
+        for (String l : lines) {
+            if (l.startsWith("## ")) in = l.startsWith("## 1. Bodies");
+            if (!in || !l.startsWith("|")) continue;
+            String[] c = l.split("\\|");
+            if (c.length < 4) continue;
+            String model = c[2].trim(), sensor = c[3].trim();
+            if (!model.matches("(ILCE|NEX|DSC)-[A-Z0-9]+(\\(V\\))?")) continue;
+            double w = Double.parseDouble(sensor.split(" ")[0]);
+            if (model.endsWith("(V)")) {
+                String base = model.substring(0, model.length() - 3);
+                ok(out.put(base, w) == null, "listed once: " + base);
+                ok(out.put(base + "V", w) == null, "listed once: " + base + "V");
+            } else {
+                ok(out.put(model, w) == null, "listed once: " + model);
+            }
+        }
+        return out;
+    }
+
+    static void testMenuBrowseAllScrollsInfoPages() {
+        Menu.Page info = new Menu.Page("info");
+        Menu.Page plain = new Menu.Page("plain");
+        info.browseAll = true;
+        for (int i = 0; i < 26; i++) {
+            info.add(new Menu.InfoItem("row " + i, "x"));
+            plain.add(new Menu.InfoItem("row " + i, "x"));
+        }
+        for (int i = 0; i < 25; i++) { info.move(1); plain.move(1); }
+        eq(25, info.cursor, "info page reaches the last row");
+        eq(0, plain.cursor, "ordinary page still skips disabled rows");
+        info.move(1);
+        eq(0, info.cursor, "wraps");
+        info.move(-1);
+        eq(25, info.cursor, "wraps back");
+        info.clampCursor();
+        eq(25, info.cursor, "clamp keeps a disabled row on an info page");
+    }
+
+    static Map<String, Integer> a6500Keys() {
+        Map<String, Integer> k = new LinkedHashMap<String, Integer>();
+        String[] names = {"ISV_KEY_UP", "ISV_KEY_DOWN", "ISV_KEY_LEFT", "ISV_KEY_RIGHT", "ISV_KEY_ENTER", "ISV_KEY_MENU",
+                "ISV_KEY_DELETE", "ISV_DIAL_KURU_CLOCKWISE", "ISV_DIAL_KURU_COUNTERCW", "ISV_KEY_S1_1", "ISV_KEY_S2",
+                "ISV_KEY_CUSTOM1", "ISV_KEY_CUSTOM2", "ISV_KEY_CUSTOM3", "ISV_KEY_FN", "ISV_KEY_DISP", "ISV_KEY_ISO"};
+        for (int i = 0; i < names.length; i++) k.put(names[i], 500 + i);
+        return k;
+    }
+
+    static void testKeyMapFollowsBody() {
+        KeyMap full = KeyMap.forConstants(a6500Keys());
+        ok(full.has(KeyMap.Action.C1) && full.has(KeyMap.Action.C2) && full.has(KeyMap.Action.DISP), "a6500-like keys");
+        eq("Izgara (C1)", full.withKey("Izgara", KeyMap.Action.C1), "label keeps the key");
+        ok(full.liveHint().contains("C1") && full.liveHint().contains("C2") && full.liveHint().contains("DISP"), "full hint");
+
+        Map<String, Integer> fewer = a6500Keys();   // a5000/a5100-like: no C1, C2, C3, Fn
+        fewer.remove("ISV_KEY_CUSTOM1"); fewer.remove("ISV_KEY_CUSTOM2"); fewer.remove("ISV_KEY_CUSTOM3"); fewer.remove("ISV_KEY_FN");
+        KeyMap k = KeyMap.forConstants(fewer);
+        ok(!k.has(KeyMap.Action.C1) && !k.has(KeyMap.Action.FN), "missing keys reported");
+        ok(k.has(KeyMap.Action.DISP) && k.has(KeyMap.Action.MENU), "present keys kept");
+        eq("Izgara", k.withKey("Izgara", KeyMap.Action.C1), "no key name for an absent key");
+        ok(!k.liveHint().contains("C1") && !k.liveHint().contains("C2"), "hint without C1/C2: " + k.liveHint());
+        ok(k.liveHint().contains("MENU") && k.liveHint().contains("DISP"), "hint keeps MENU and DISP");
+        List<String> table = k.keyTable();
+        ok(table.contains("ISV_KEY_CUSTOM1 absent"), "dump lists absent keys: " + table);
+        ok(table.contains("ISV_KEY_DISP=" + fewer.get("ISV_KEY_DISP") + " DISP"), "dump lists code and action");
+
+        KeyMap kb = new KeyMap(false);
+        ok(kb.has(KeyMap.Action.C1), "keyboard map has C1 (key 1)");
+        ok(kb.keyTable().isEmpty(), "no ScalarInput table off a body");
+
+        KeyMap noScalar = KeyMap.forConstants(new LinkedHashMap<String, Integer>());
+        ok(noScalar.has(KeyMap.Action.C1), "Sony runtime without ScalarInput falls back to the keyboard map");
     }
 
     static void testUnknownKeyLog() {

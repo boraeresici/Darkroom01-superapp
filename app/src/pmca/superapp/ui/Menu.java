@@ -31,6 +31,12 @@ public final class Menu {
         public final String title;
         public final List<Item> items = new ArrayList<Item>();
         public int cursor;
+        /**
+         * Info-only pages (About, Device info, untested bodies): the cursor may rest on disabled rows,
+         * so UP/DOWN scroll through every row. Without it a page longer than the screen whose rows
+         * are all InfoItems could never show its lower rows. Navigator still acts only on enabled items.
+         */
+        public boolean browseAll;
         public Page(String title) { this.title = title; }
         public Page add(Item i) { items.add(i); return this; }
         /** Called each time the page becomes visible again (values may have changed). */
@@ -41,6 +47,7 @@ public final class Menu {
         public void move(int d) {
             int n = items.size();
             if (n == 0) return;
+            if (browseAll) { cursor = (cursor + d + n) % n; return; }
             for (int k = 0; k < n; k++) {
                 cursor = (cursor + d + n) % n;
                 if (items.get(cursor).enabled()) return;
@@ -49,7 +56,7 @@ public final class Menu {
 
         public void clampCursor() {
             if (cursor >= items.size()) cursor = Math.max(0, items.size() - 1);
-            if (!items.isEmpty() && !items.get(cursor).enabled()) move(1);
+            if (!browseAll && !items.isEmpty() && !items.get(cursor).enabled()) move(1);
         }
     }
 
