@@ -18,7 +18,7 @@ S="$APP/src/pmca/superapp"
   "$S/modes/SequenceModes.java" "$S/modes/Steps.java" "$S/modes/AstroMode.java" "$S/modes/ShotGuard.java" "$S/modes/HolyGrail.java" "$S/modes/IntervalLog.java" \
   $(find "$APP/test/src" -name '*.java')
 echo "== CoreTests"
-"$JDK_BIN/java" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.CoreTests
+"$JDK_BIN/java" -Dbodies.md="$APP/../docs/BODIES.md" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.CoreTests
 echo "== ModeTests"
 "$JDK_BIN/java" -cp "$OUT:$ANDROID_JAR" pmca.superapp.modes.ModeTests
 echo "== Ported reference tests (pmca-timelapse, org.junit shim)"

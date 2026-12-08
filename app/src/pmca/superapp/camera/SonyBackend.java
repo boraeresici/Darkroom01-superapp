@@ -15,6 +15,7 @@ import pmca.superapp.core.Recipe;
 import pmca.superapp.core.RecipeExtras;
 import pmca.superapp.core.RecipeWriter;
 import pmca.superapp.core.RgbMatrix;
+import pmca.superapp.core.SensorTable;
 import pmca.superapp.core.WbShift;
 
 import java.util.ArrayList;
@@ -391,6 +392,8 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
         c.sdk = ScalarCompat.sdk();
         String model = ScalarCompat.modelName();
         c.bodyName = model.length() > 0 ? model : ("Sony API " + c.sdk);
+        c.sensorWidthMm = SensorTable.widthMm(model);
+        c.sensorKnown = SensorTable.known(model);
         Camera.Parameters p = current();
         CameraEx.ParametersModifier pm = cam.createParametersModifier(p);
         c.colorModes = strings(safeList(pm, 0));

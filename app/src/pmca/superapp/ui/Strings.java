@@ -12,7 +12,7 @@ public final class Strings {
     private Strings() {}
 
     public static final String APP = "Darkroom";
-    public static String HINT_NAV, HINT_LIVE, RUNNING_HINT;
+    public static String HINT_NAV, RUNNING_HINT;
     public static String MODES, RECIPE, PROFILES, INTERVAL, FOCUS, BRACKET, BULB, DISPLAY, CLEAN_HDMI,
             DIM_SCREEN, ASTRO, LEVEL, SETTINGS, DEBUG, ABOUT, EXIT, BACK_TO_LIVE, LANGUAGE;
     public static String START, ON, OFF;
@@ -23,7 +23,6 @@ public final class Strings {
     /** Fills the fields for {@link Lang}'s current language. */
     public static void apply() {
         HINT_NAV = Lang.t("▲▼ select  ◀▶ change  ● confirm  MENU back", "▲▼ seç  ◀▶ değiştir  ● onayla  MENU geri");
-        HINT_LIVE = Lang.t("MENU: menu  C1: grid  C2: frame  DISP: HUD", "MENU: menü  C1: ızgara  C2: çerçeve  DISP: HUD");
         RUNNING_HINT = Lang.t("MENU / ● : stop", "MENU / ● : durdur");
 
         MODES = Lang.t("Modes", "Modlar");

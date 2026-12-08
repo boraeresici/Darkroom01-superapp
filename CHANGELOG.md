@@ -4,6 +4,29 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
+## Yayımlanmamış
+
+- **Sensör tablosu (BODIES F1):** `core/SensorTable`, PMCA'lı 28 gövdenin sensör genişliği (APS-C 23.5, FF 35.6–35.9,
+  1" 13.2, 1/2.3" 6.17 mm), model adına tam eşleşme; bilinmeyen gövde APS-C'ye düşer. `Caps.sensorWidthMm` NPF piksel
+  aralığında kullanılıyor (a6000/a6500 sonucu değişmedi). Cihaz bilgisi → "Sensör genişliği". Test:
+  `CoreTests.testSensorTable`
+- **Tek gövde listesi (F3):** `core/BodyList` (ad, model, sensör, durum). `SensorTable`, Hakkında sayfası (Bu gövde,
+  Hedef gövdeler, Denenmedi alt sayfası, Çalışmaz) ve döküm buradan okur. `CoreTests.testBodyList`, `docs/BODIES.md`
+  tablosu tam olarak aynı modelleri ve sensör genişliklerini içermiyorsa düşer (`test/run.sh` yolu `-Dbodies.md` ile verir)
+- **Tuş ipuçları gövdeye göre (F2):** `KeyMap.has / withKey / liveHint`. C1, C2 ya da DISP olmayan gövdede menü
+  etiketi ve canlı görüntü bildirimi o tuşu anmaz. ⚠ Ölçüt ScalarInput sabitinin varlığı; tuşsuz gövdede sabitin
+  olmadığı henüz doğrulanmadı. `Strings.HINT_LIVE` kaldırıldı. Test: `testKeyMapFollowsBody`
+- **Tanılama dökümüne "Porting" bölümü (F0):** BodyList görüşü, sensör ve piksel aralığı, ekran ölçüleri, etkin ekran
+  (vizör testi), tüm ScalarInput tuşları kod ya da `absent` ile, BULB / pozlama modu / enstantane / vizör / kayıt
+  biçimi parametreleri (`CapsFormat.paramsMatching`, testli)
+- **Bilgi sayfaları kaydırılabilir (F3b):** `Menu.Page.browseAll`. Hakkında, Cihaz bilgisi ve denenmemiş gövdeler
+  sayfasında imleç bilgi satırlarında da durur; ekranın altındaki satırlara (ör. Sensör genişliği) inilebilir. Önceden
+  yalnız bilgi satırı olan uzun sayfaların alt kısmı görünmüyordu
+- **Yerel ayardan bağımsız model eşleşmesi:** `BodyList.find` ve `BodyQuirks.isGen1` `toUpperCase(Locale.ROOT)` kullanır
+  (Türkçe yerel ayarda "i" → "İ" sorunu); a5000 sensörü 23.2 mm
+- **`docs/BODIES.md`:** gövde listesi, gövde başına test listesi, kurulum yolu kontrolü, gövdeye göre gizlenen
+  özellikler ve küçük düzeltme planı (F0–F8). README'den bağlantılı
+
 ## 0.4.0 (2026-12-04, test build `dist/darkroom-0.4.0.apk`), kamerada denenmedi
 
 Dal `feat/recipe-hw`. prd/07 (rakip APK incelemesi) G1–G3, G6 çekirdeği ve 05/06 listesindeki iki ucuz P2.

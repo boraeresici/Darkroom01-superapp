@@ -3,6 +3,7 @@ package pmca.superapp.modes;
 import pmca.superapp.core.Lang;
 import pmca.superapp.SuperActivity;
 import pmca.superapp.camera.Caps;
+import pmca.superapp.core.BodyList;
 import pmca.superapp.core.BodyQuirks;
 import pmca.superapp.platform.Platform;
 import pmca.superapp.ui.CleanHdmi;
@@ -68,11 +69,11 @@ public final class Modes {
         }) {
             @Override public String hint() { return Lang.t("Menus and messages; the menu restarts from the top", "Menüler ve bildirimler; menü baştan açılır"); }
         });
-        p.add(new Menu.ToggleItem(Lang.t("Grid (C1)", "Izgara (C1)"), Strings.ON, Strings.OFF, new Menu.Toggle() {
+        p.add(new Menu.ToggleItem(a.keyMap().withKey(Lang.t("Grid", "Izgara"), pmca.superapp.ui.KeyMap.Action.C1), Strings.ON, Strings.OFF, new Menu.Toggle() {
             public boolean get() { return hud.grid; }
             public void set(boolean v) { hud.grid = v; a.savePrefs(); hud.invalidate(); }
         }));
-        p.add(new Menu.ChoiceItem(Lang.t("Frame (C2)", "Çerçeve (C2)"), new Menu.Choices() {
+        p.add(new Menu.ChoiceItem(a.keyMap().withKey(Lang.t("Frame", "Çerçeve"), pmca.superapp.ui.KeyMap.Action.C2), new Menu.Choices() {
             public int size() { return HudView.FRAMES.length; }
             public String label(int i) { return HudView.frameName(i); }
             public int current() { return hud.frame; }
@@ -135,13 +136,38 @@ public final class Modes {
         return p;
     }
 
+    /** "a6000 (target)", "a7 II (untested ⚠)" or the raw model name when it is not in BodyList. */
+    static String thisBody(SuperActivity a) {
+        String model = a.camera() == null ? "" : a.camera().caps().bodyName;
+        BodyList.Body b = BodyList.find(model);
+        if (b == null) return (model == null || model.length() == 0 ? "?" : model) + Lang.t(" (not in list)", " (listede yok)");
+        return b.name + (b.status == BodyList.Status.TARGET ? Lang.t(" (target)", " (hedef)") : Lang.t(" (untested ⚠)", " (denenmedi ⚠)"));
+    }
+
+    /** One row per untested body: name and model, sensor width as the value. */
+    static Menu.Page untestedBodies(java.util.List<BodyList.Body> bodies) {
+        Menu.Page p = new Menu.Page(Lang.t("Untested bodies", "Denenmemiş gövdeler"));
+        p.browseAll = true;
+        for (BodyList.Body b : bodies) {
+            p.add(new Menu.InfoItem(b.name + "  " + b.model, String.format("%.1f mm", b.sensorMm)));
+        }
+        return p;
+    }
+
     /** Version, supported bodies, the not-yet-tested warning and credits. */
     static Menu.Page about(final SuperActivity a) {
         Menu.Page p = new Menu.Page(Strings.ABOUT);
+        p.browseAll = true;
         p.add(new Menu.InfoItem("Darkroom Super App", appVersion(a)));
-        p.add(new Menu.InfoItem(Lang.t("Made for", "Hedef gövdeler"), "a6000, a6500"));
-        p.add(new Menu.InfoItem(Lang.t("Untested", "Denenmedi"), "a6300, a5100, a5000"));
-        p.add(new Menu.InfoItem(Lang.t("Cannot run", "Çalışmaz"), "a6100, a6400, a6600, a6700"));
+        p.add(new Menu.InfoItem(Lang.t("This body", "Bu gövde"), thisBody(a)));
+        p.add(new Menu.InfoItem(Lang.t("Made for", "Hedef gövdeler"), BodyList.names(BodyList.Status.TARGET)));
+        final java.util.List<BodyList.Body> untested = BodyList.withStatus(BodyList.Status.UNTESTED);
+        p.add(new Menu.ActionItem(Lang.t("Untested", "Denenmedi") + " (" + untested.size() + ")",
+                Lang.t("Have the app platform, never tried; see docs/BODIES.md", "Uygulama platformu var, hiç denenmedi; bkz. docs/BODIES.md"),
+                new Runnable() {
+                    public void run() { a.push(untestedBodies(untested)); }
+                }));
+        p.add(new Menu.InfoItem(Lang.t("Cannot run", "Çalışmaz"), BodyList.NO_PMCA));
         p.add(new Menu.Item(Lang.t("Why", "Neden")) {
             public String value() { return Lang.t("no PlayMemories Camera Apps", "PlayMemories Camera Apps yok"); }
             public boolean enabled() { return false; }
@@ -194,6 +220,7 @@ public final class Modes {
     static Menu.Page info(final SuperActivity a) {
         Caps c = a.camera().caps();
         Menu.Page p = new Menu.Page(Strings.DEBUG);
+        p.browseAll = true;
         p.add(new Menu.ActionItem(Lang.t("Save diagnostics dump", "Tanılama dökümü kaydet"), Lang.t("DARKROOM/CAPS-<model>.TXT on the card; read-only, takes a few s", "Kartta DARKROOM/CAPS-<model>.TXT; yalnız okur, birkaç sn sürer"), new Runnable() {
             public void run() { a.dumpDiagnostics(); }
         }));
@@ -221,6 +248,8 @@ public final class Modes {
         p.add(new Menu.InfoItem(Lang.t("Level", "Su terazisi"), a.rollSupported() ? Lang.t("yes (raw ", "evet (ham ") + a.lastRoll() + ")" : Lang.t("no", "hayır")));
         p.add(new Menu.InfoItem(Lang.t("Focal length (raw)", "Odak uzaklığı (ham)"), String.valueOf(a.camera().focalLengthRaw())));
         p.add(new Menu.InfoItem(Lang.t("Aperture (×100)", "Diyafram (×100)"), String.valueOf(a.camera().apertureX100())));
+        p.add(new Menu.InfoItem(Lang.t("Sensor width", "Sensör genişliği"), String.format("%.2f mm", c.sensorWidthMm)
+                + (c.sensorKnown ? "" : Lang.t(" (unknown body: APS-C)", " (bilinmeyen gövde: APS-C)"))));
         p.add(new Menu.InfoItem(Lang.t("Pixel pitch", "Piksel aralığı"), String.format("%.2f µm (%d px)", c.pixelPitchUm(), c.pictureWidthPx)));
         Map<String, String> params = a.camera().debugParams();
         p.add(new Menu.InfoItem(Lang.t("Parameter keys", "Parametre anahtarı"), String.valueOf(params.size())));

@@ -1,5 +1,7 @@
 package pmca.superapp.camera;
 
+import pmca.superapp.core.SensorTable;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -75,11 +77,19 @@ public final class Caps {
     public boolean autoShutterLowLimit;
     /** Widest still picture, for the pixel pitch (NPF rule). 0 = unknown. */
     public int pictureWidthPx;
-    /** APS-C sensor width of both bodies (a6000 / a6500: 23.5 mm). */
-    public static final double SENSOR_WIDTH_MM = 23.5;
+    /** Sensor width in mm, from SensorTable by model name; APS-C (23.5 mm) when the body is unknown. */
+    public double sensorWidthMm = SensorTable.APSC_WIDTH_MM;
+    /** True when the model is in SensorTable, false when sensorWidthMm is the APS-C fallback. */
+    public boolean sensorKnown;
 
-    /** Pixel pitch in µm; a6000/a6500 (6000 px) ≈ 3.9. */
-    public double pixelPitchUm() { return pictureWidthPx > 0 ? SENSOR_WIDTH_MM * 1000.0 / pictureWidthPx : 3.9; }
+    /**
+     * Pixel pitch in µm; a6000/a6500 (6000 px) ≈ 3.9. Without a picture width, 3.9 µm scaled to the
+     * sensor width (exactly 3.9 on APS-C).
+     */
+    public double pixelPitchUm() {
+        if (pictureWidthPx > 0) return sensorWidthMm * 1000.0 / pictureWidthPx;
+        return sensorWidthMm == SensorTable.APSC_WIDTH_MM ? 3.9 : 3.9 * sensorWidthMm / SensorTable.APSC_WIDTH_MM;
+    }
 
     public String summary() {
         return bodyName + " (API " + sdk + ")"

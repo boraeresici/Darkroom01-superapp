@@ -218,6 +218,21 @@ public class CapsFormatTest {
     }
 
     @Test
+    public void paramsMatchingPicksKeysSortedCaseInsensitive() {
+        Map<String, String> p = new java.util.HashMap<String, String>();
+        p.put("sony-ui-bulb-supported", "true");
+        p.put("iso", "100");
+        p.put("Exposure-Mode-Values", "p,a,s,m");
+        p.put("shutter-speed-values", "30,1/4000");
+        assertEquals(Arrays.asList("Exposure-Mode-Values=p,a,s,m", "shutter-speed-values=30,1/4000", "sony-ui-bulb-supported=true"),
+                CapsFormat.paramsMatching(p, "bulb", "exposure-mode", "shutter-speed"));
+        assertEquals(new ArrayList<String>(), CapsFormat.paramsMatching(p, "finder"));
+        assertEquals(new ArrayList<String>(), CapsFormat.paramsMatching(null, "bulb"));
+        p.put(null, "x");
+        assertEquals(Arrays.asList("sony-ui-bulb-supported=true"), CapsFormat.paramsMatching(p, "bulb"));
+    }
+
+    @Test
     public void flattenedParametersSortOnePerLine() {
         assertEquals(Arrays.asList("focus-mode=auto", "iso=100", "sony-drive-mode=single"),
                 CapsFormat.sortedLines("sony-drive-mode=single;focus-mode=auto;iso=100"));

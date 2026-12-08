@@ -2,8 +2,13 @@ package pmca.superapp.ui;
 
 import android.view.KeyEvent;
 
+import pmca.superapp.core.Lang;
+
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -38,11 +43,109 @@ public final class KeyMap {
     private final Map<Integer, Action> keys = new HashMap<Integer, Action>();
     private final boolean sony;
     private int isoScanCode = -1;
+    /** Every ScalarInput name probed, in probe order, with its code (-1 = absent on this body). */
+    private final Map<String, Integer> probed = new LinkedHashMap<String, Integer>();
+
+    /** Where ScalarInput constants come from: reflection on a body, a fixed map in tests. */
+    interface ConstantSource { int code(String name); }
 
     public KeyMap(boolean sonyRuntime) {
+        this(sonyRuntime, sonyRuntime ? reflection() : null);
+    }
+
+    private KeyMap(boolean sonyRuntime, ConstantSource src) {
         this.sony = sonyRuntime;
-        if (sonyRuntime) loadScalarInput();
+        if (sonyRuntime && src != null) loadScalarInput(src);
         loadKeyboard();
+    }
+
+    /**
+     * A body-like map built from ScalarInput names and codes, as a body would report them (absent
+     * names are simply missing). For the JVM tests of key hints on bodies with fewer keys.
+     */
+    public static KeyMap forConstants(final Map<String, Integer> constants) {
+        return new KeyMap(true, new ConstantSource() {
+            public int code(String name) {
+                Integer c = constants.get(name);
+                return c == null ? -1 : c.intValue();
+            }
+        });
+    }
+
+    private static ConstantSource reflection() {
+        final Class<?> si;
+        try {
+            si = Class.forName("com.sony.scalar.sysutil.ScalarInput");
+        } catch (Throwable t) {
+            return null;
+        }
+        return new ConstantSource() {
+            public int code(String name) {
+                try {
+                    Field f = si.getField(name);
+                    return f.getInt(null);
+                } catch (Throwable t) {
+                    return -1;
+                }
+            }
+        };
+    }
+
+    // ---------------------------------------------------------------- what this body has (BODIES F2)
+
+    /**
+     * Whether a key for this action is known here. On a body this means the ScalarInput constant
+     * exists, which is not proven to mean the button exists: ⚠ a body without C1 may still define
+     * ISV_KEY_CUSTOM1 (docs/BODIES.md F2). Off a body: as the keyboard map has it.
+     */
+    public boolean has(Action a) {
+        // Sony runtime without ScalarInput (nothing probed): behave like the keyboard map, as map() does.
+        if (!sony || scan.isEmpty()) return keys.containsValue(a);
+        return scan.containsValue(a);
+    }
+
+    /** Short key label as printed on the body: "C1", "C2", "DISP", "Fn", "ISO" … */
+    public static String keyName(Action a) {
+        switch (a) {
+            case C1: return "C1";
+            case C2: return "C2";
+            case C3: return "C3";
+            case FN: return "Fn";
+            case DISP: return "DISP";
+            case ISO: return "ISO";
+            case AEL: return "AEL";
+            case PLAY: return "PLAY";
+            default: return a.name();
+        }
+    }
+
+    /** "Grid (C1)" when the body has C1, plain "Grid" when it does not (a5000, a5100, compacts). */
+    public String withKey(String label, Action a) {
+        return has(a) ? label + " (" + keyName(a) + ")" : label;
+    }
+
+    /** The live-view toast: only the shortcuts this body has. MENU is always there. */
+    public String liveHint() {
+        StringBuilder b = new StringBuilder(Lang.t("MENU: menu", "MENU: menü"));
+        if (has(Action.C1)) b.append(Lang.t("  C1: grid", "  C1: ızgara"));
+        if (has(Action.C2)) b.append(Lang.t("  C2: frame", "  C2: çerçeve"));
+        if (has(Action.DISP)) b.append("  DISP: HUD");
+        return b.toString();
+    }
+
+    /**
+     * Every probed ScalarInput name for the diagnostics dump: "ISV_KEY_CUSTOM1=1234 C1" or
+     * "ISV_KEY_CUSTOM3 absent". Empty off a body.
+     */
+    public List<String> keyTable() {
+        List<String> l = new ArrayList<String>();
+        for (Map.Entry<String, Integer> e : probed.entrySet()) {
+            int code = e.getValue();
+            if (code <= 0) { l.add(e.getKey() + " absent"); continue; }
+            Action a = scan.get(code);
+            l.add(e.getKey() + "=" + code + (a == null ? "" : " " + a.name()));
+        }
+        return l;
     }
 
     /** null if the event is not ours (let Android handle it). */
@@ -87,13 +190,7 @@ public final class KeyMap {
 
     public int mappedScanCodes() { return scan.size(); }
 
-    private void loadScalarInput() {
-        Class<?> si;
-        try {
-            si = Class.forName("com.sony.scalar.sysutil.ScalarInput");
-        } catch (Throwable t) {
-            return;
-        }
+    private void loadScalarInput(ConstantSource si) {
         put(si, "ISV_KEY_UP", Action.UP);
         put(si, "ISV_KEY_DOWN", Action.DOWN);
         put(si, "ISV_KEY_LEFT", Action.LEFT);
@@ -122,15 +219,16 @@ public final class KeyMap {
         isoScanCode = put(si, "ISV_KEY_ISO", Action.ISO);
     }
 
-    private int put(Class<?> si, String name, Action a) {
+    private int put(ConstantSource si, String name, Action a) {
+        int code;
         try {
-            Field f = si.getField(name);
-            int code = f.getInt(null);
-            if (code > 0 && !scan.containsKey(code)) scan.put(code, a);
-            return code;
+            code = si.code(name);
         } catch (Throwable t) {
-            return -1;
+            code = -1;
         }
+        probed.put(name, code);
+        if (code > 0 && !scan.containsKey(code)) scan.put(code, a);
+        return code;
     }
 
     private void loadKeyboard() {
