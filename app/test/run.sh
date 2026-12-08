@@ -27,3 +27,5 @@ echo "== Ported reference tests (pmca-timelapse, org.junit shim)"
   pmca.superapp.core.LenrGuardTest pmca.superapp.core.StartTimeTest pmca.superapp.core.WallClockTest pmca.superapp.core.ShotLogCsvTest pmca.superapp.core.CapsFormatTest pmca.superapp.core.LiveAnalysisTest
 echo "== lut_fit selftest"
 python3 -I "$APP/tools/lut_fit.py" --selftest
+echo "== darkroom_contact selftest"
+python3 -I "$APP/tools/darkroom_contact.py" --selftest

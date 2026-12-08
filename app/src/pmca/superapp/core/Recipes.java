@@ -20,22 +20,22 @@ public final class Recipes {
         r = new Recipe();
         r.colorMode = "neutral"; r.contrast = -1; r.saturation = -1; r.sharpness = -1;
         r.pictureEffect = "off"; r.droMode = "auto";
-        l.add(new ProfileStore.Profile(Lang.t("Soft Negative", "Yumuşak Negatif"), r));
+        l.add(new ProfileStore.Profile(Lang.t("Soft Negative", "Yumuşak Negatif"), r, FilmMeta.of(FilmMeta.NEG, 400, 36, Lang.t("soft", "yumuşak"))));
 
         r = new Recipe();
         r.colorMode = "standard"; r.contrast = 1; r.saturation = -2; r.sharpness = 0;
         r.whiteBalance = "auto"; r.wbAB = -1; r.wbGM = 0; r.pictureEffect = "off"; r.droMode = "off";
-        l.add(new ProfileStore.Profile(Lang.t("Cool Chrome", "Soğuk Krom"), r));
+        l.add(new ProfileStore.Profile(Lang.t("Cool Chrome", "Soğuk Krom"), r, FilmMeta.of(FilmMeta.SLIDE, 100, 36, Lang.t("cool", "soğuk"))));
 
         r = new Recipe();
         r.colorMode = "portrait"; r.contrast = 0; r.saturation = 0; r.sharpness = -1;
         r.whiteBalance = "auto"; r.wbAB = 2; r.wbGM = 0; r.pictureEffect = "off";
-        l.add(new ProfileStore.Profile(Lang.t("Warm Portrait", "Sıcak Portre"), r));
+        l.add(new ProfileStore.Profile(Lang.t("Warm Portrait", "Sıcak Portre"), r, FilmMeta.of(FilmMeta.NEG, 160, 36, Lang.t("warm", "sıcak"), Lang.t("skin", "ten"))));
 
         r = new Recipe();
         r.colorMode = "mono"; r.contrast = 2; r.saturation = 0; r.sharpness = 1;
         r.pictureEffect = "off"; r.droMode = "off";
-        l.add(new ProfileStore.Profile(Lang.t("Hard Mono", "Sert Mono"), r));
+        l.add(new ProfileStore.Profile(Lang.t("Hard Mono", "Sert Mono"), r, FilmMeta.of(FilmMeta.BW, 400, 36, Lang.t("contrast", "kontrast"))));
 
         // ---- Instant / film looks (02 §5.3, §6). Our own interpretation: the numbers only take their
         // direction from tools/lut_fit.py measurements of the RawTherapee Film Simulation HaldCLUTs
@@ -51,7 +51,7 @@ public final class Recipes {
         r.whiteBalance = "auto"; r.wbAB = 1; r.wbGM = 0; r.pictureEffect = "off"; r.droMode = "auto";
         r.setExtra(RecipeExtras.K_EXPOSURE, 2);
         depth(r, -1, 4, 2, -3, -3, 1);
-        l.add(new ProfileStore.Profile(Lang.t("Instant (soft)", "Anlık (yumuşak)"), r));
+        l.add(new ProfileStore.Profile(Lang.t("Instant (soft)", "Anlık (yumuşak)"), r, FilmMeta.of(FilmMeta.INSTANT, 640, 10)));
 
         // Same FP-100c direction (AB +1, EV +2/3) on the toy-camera effect for the vignette.
         // Picture Effect → the Creative Style and colour depth are ignored, JPEG only.
@@ -59,7 +59,7 @@ public final class Recipes {
         r.whiteBalance = "auto"; r.wbAB = 1; r.wbGM = 0;
         r.pictureEffect = "toy-camera"; r.setExtra("pe-toy-camera-effect", "normal");
         r.setExtra(RecipeExtras.K_EXPOSURE, 2);
-        l.add(new ProfileStore.Profile(Lang.t("Instant (vignette, JPEG)", "Anlık (vinyetli, JPEG)"), r));
+        l.add(new ProfileStore.Profile(Lang.t("Instant (vignette, JPEG)", "Anlık (vinyetli, JPEG)"), r, FilmMeta.of(FilmMeta.INSTANT, 640, 10, Lang.t("vignette", "vinyet"))));
 
         // From "Polaroid PX-70 Warm 3": standard base, C +3, S -3, AB +7, GM +3, EV +1/3,
         // depth R+4 Y-4 G-2 C-4 M+6. Tempered to about half (the fit hits the slider limits) and
@@ -70,7 +70,7 @@ public final class Recipes {
         r.whiteBalance = "auto"; r.wbAB = 4; r.wbGM = 2; r.pictureEffect = "off"; r.droMode = "off";
         r.setExtra(RecipeExtras.K_EXPOSURE, 1);
         depth(r, 3, -3, -1, -3, 0, 3);
-        l.add(new ProfileStore.Profile(Lang.t("Polaroid warm", "Polaroid sıcak"), r));
+        l.add(new ProfileStore.Profile(Lang.t("Polaroid warm", "Polaroid sıcak"), r, FilmMeta.of(FilmMeta.INSTANT, 640, 8, Lang.t("warm", "sıcak"))));
 
         // From "Polaroid 669 3": standard base, C +2, S 0, AB -4, GM -1, EV +1/3,
         // depth R-3 Y+5 G+2 C-1 B-1 M-1. AB softened to -3; black lift (0.11) is outside layer 1.
@@ -79,7 +79,7 @@ public final class Recipes {
         r.whiteBalance = "auto"; r.wbAB = -3; r.wbGM = -1; r.pictureEffect = "off"; r.droMode = "off";
         r.setExtra(RecipeExtras.K_EXPOSURE, 1);
         depth(r, -3, 4, 2, -1, -1, -1);
-        l.add(new ProfileStore.Profile(Lang.t("Faded cool", "Soluk soğuk"), r));
+        l.add(new ProfileStore.Profile(Lang.t("Faded cool", "Soluk soğuk"), r, FilmMeta.of(FilmMeta.SLIDE, 100, 36, Lang.t("faded", "soluk"))));
 
         // From "Kodak Portra 400 2": the fit picks vivid (S ratio 1.27), EV +2/3, AB -1,
         // depth R+2 G+1 C-2 B-2 M+2. We use the portrait base with S +1 instead (skin first)
@@ -89,14 +89,14 @@ public final class Recipes {
         r.whiteBalance = "auto"; r.wbAB = 0; r.wbGM = 0; r.pictureEffect = "off"; r.droMode = "auto";
         r.setExtra(RecipeExtras.K_EXPOSURE, 2);
         depth(r, 2, 0, 1, -2, -2, 2);
-        l.add(new ProfileStore.Profile(Lang.t("Portrait film", "Portre filmi"), r));
+        l.add(new ProfileStore.Profile(Lang.t("Portrait film", "Portre filmi"), r, FilmMeta.of(FilmMeta.NEG, 400, 36, Lang.t("skin", "ten"))));
 
         // From "Kodak TRI-X 400 2": mono, C +3 (mid slope 1.29), EV +1/3.
         r = new Recipe();
         r.colorMode = "mono"; r.contrast = 3; r.saturation = 0; r.sharpness = 1;
         r.pictureEffect = "off"; r.droMode = "off";
         r.setExtra(RecipeExtras.K_EXPOSURE, 1);
-        l.add(new ProfileStore.Profile(Lang.t("Night mono", "Gece mono"), r));
+        l.add(new ProfileStore.Profile(Lang.t("Night mono", "Gece mono"), r, FilmMeta.of(FilmMeta.BW, 3200, 36, Lang.t("night", "gece"))));
 
         r = new Recipe();
         r.colorMode = "standard"; r.contrast = 0; r.saturation = 0; r.sharpness = 0;

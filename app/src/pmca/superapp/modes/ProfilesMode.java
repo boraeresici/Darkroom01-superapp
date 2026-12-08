@@ -53,7 +53,7 @@ public final class ProfilesMode {
                 for (ProfileStore.Profile s : Recipes.starters()) {
                     boolean exists = false;
                     for (ProfileStore.Profile e : store.all()) if (e.name.equals(s.name)) { exists = true; break; }
-                    if (!exists) { store.put(s.name, s.recipe); n++; }
+                    if (!exists) { store.put(s.name, s.recipe, s.meta); n++; }
                 }
                 h.toast(n + Lang.t(" recipes added", " tarif eklendi"));
                 rebuild(p, h);
