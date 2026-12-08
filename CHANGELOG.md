@@ -4,6 +4,20 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
+## 0.5.2 — 2026-12-08
+
+0.7'nin kamerasız çekirdeği. Kamerada görünen bir değişiklik yok: yeni sınıflar henüz hiçbir ekrana bağlı değil. Kameradaki HTTP sunucusu (NanoHTTPD), `BitmapRegionDecoder` ile banyo, ekranlar ve Wi-Fi cihaz
+gerektirir ⚠.
+
+- **Banyo çekirdeği (G4):** `core/Lut3D` (`.cube` alt kümesi, tetrahedral, güç 0–100), `core/Grain` (yalnız tam sayı,
+  sabit tohum), `core/Develop` (`develop.*` ayarları, bant satırları, `_D` kopya adı), `core/DevelopGate`.
+  Şartname `docs/specs/develop.md`; Python (`mkcard.py`), Java ve Remote (Rust) aynı pikseli verir
+- **Uzaktan API çekirdeği (G7):** `core/RemoteApi` (system, pair, status, props, set, action, profiles, rolls,
+  contents), `core/Pairing` (6 haneli kod, 5 dk, 5 hatada 60 sn kilit), `core/Json`. `set` yalnız ayar paketi beyaz
+  listesini kabul eder, `storage-fmt` asla. Şartname `docs/specs/remote-api.md`
+- **Simülatör:** `app/test/sim.sh` API'yi bilgisayarda sahte kamerayla sunar; `--fixtures` altın cevapları
+  `docs/specs/fixtures/api` altına yazar, `run.sh` bunları kontrol eder
+
 ## 0.5.1 — 2026-12-08
 
 - **Ad: Darkroom[01]** ("Darkroom zero-one"), slug / CLI `darkroom01`. Kamera menüsünde ve uygulama listesinde
