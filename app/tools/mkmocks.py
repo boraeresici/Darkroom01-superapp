@@ -57,14 +57,14 @@ def canister(x, y, w, h, band, label, sel=False):
     return s
 
 # ---------------------------------------------------------------- 1. film shelf
-shelves = ["Negatif", "Slayt", "S-B", "Anlık", "Benim"]
-films = [("YUMUŞAK", "#d9b38c"), ("PORTRE", "#e8a87c"), ("SICAK", "#e07a5f"), ("NEG 160", "#c7d3c0")]
+shelves = ["Son", "Negatif", "Slayt", "S-B", "Anlık", "Benim"]
+films = [("MONO", "#d0d0d0"), ("PORTRE", "#e8a87c"), ("S. KROM", "#9ec3d6"), ("POLAROID", "#efe6cf")]
 body = panel(20, 13, 600, 452)
-body += text(36, 46, "Film rafı — Renkli negatif", 24, ACC, weight="700") + text(604, 46, "film 2 / 4", 20, DIM, "end")
+body += text(36, 46, "Film rafı — Son kullanılanlar", 24, ACC, weight="700") + text(604, 46, "film 2 / 4", 20, DIM, "end")
 tx = 36
 for i, sname in enumerate(shelves):
     wdt = 18 + 11 * len(sname)
-    sel = i == 0
+    sel = i == 0  # "Son" (recent) is first when there is history
     body += f'<rect x="{tx}" y="60" width="{wdt}" height="30" rx="15" fill="{ACC if sel else "#262626"}"/>'
     body += text(tx + wdt / 2, 81, sname, 16, "#000" if sel else TXT, "middle", "700" if sel else "400")
     tx += wdt + 8
@@ -75,7 +75,7 @@ for i, (lab, band) in enumerate(films):
     w, h = (104, 140) if sel else (84, 116)
     body += canister(xs[i] if not sel else xs[i] - 6, 248 - h, w, h, band, lab, sel)
 body += text(320, 286, "Portre filmi", 30, TXT, "middle", "700")
-body += text(320, 316, "Kutu ISO 400  ·  önerilen 36 kare", 19, DIM, "middle")
+body += text(320, 316, "Kutu ISO 400  ·  Negatif rafında da  ·  son: dün", 19, DIM, "middle")
 chips = ["sıcak", "yumuşak kontrast", "ten tonu", "matris"]
 cx = 320 - (sum(22 + 10 * len(c) for c in chips) + 8 * (len(chips) - 1)) / 2
 for c in chips:
@@ -86,13 +86,13 @@ for c in chips:
 body += text(320, 392, "Taban Portrait · Kontrast −1 · WB 5300K A2 · matris “sıcak”", 17, TXT, "middle")
 body += text(320, 418, "Bu gövdede: tüm alanlar destekleniyor", 16, "#7fbf7f", "middle")
 body += text(36, 452, "◀▶ film   ▲▼ raf   ● seç   DISP ayrıntı   MENU geri", 17, DIM)
-svg("01_raf.svg", scene() + body, "Film rafı: raflar arası geçiş, film kutuları, seçili filmin bilgisi")
+svg("01_raf.svg", scene() + body, "Film rafı: Son kullanılanlar rafı başta, sonra kategori rafları")
 
 # ---------------------------------------------------------------- 2. load roll
 svg("02_rulo_yukle.svg", scene() + menu("Rulo yükle — Portre filmi", [
-    ("Kare sayısı", "‹ 36 ›", "sel"), ("Push / pull", "+1"), ("ISO (kutu 400, push +1)", "800", "dim"),
-    ("Kör çekim (önizleme yok)", "Açık"), ("Tarif kilidi", "Açık"), ("Rulo no", "R0012", "dim"),
-    ("Ruloyu yükle", "›")], hint="◀▶ 12 / 24 / 36   ● onayla   MENU raf"), "Rulo yükleme: kare sayısı, push/pull, kör çekim")
+    ("Rulo uzunluğu", "‹ Sınırsız ›", "sel"), ("Push / pull", "+1"), ("ISO (kutu 400, push +1)", "800", "dim"),
+    ("Kör çekim (önizleme yok)", "Açık"), ("Tarif kilidi", "Kapalı"), ("Rulo no", "R0012", "dim"),
+    ("Ruloyu yükle", "›")], hint="◀▶ Sınırsız / 12 / 24 / 36   ● onayla   MENU raf"), "Rulo yükleme: uzunluk (sınırsız ya da 12/24/36), push/pull, kör çekim")
 
 # ---------------------------------------------------------------- 3. live view during a roll
 live = scene()
@@ -120,9 +120,17 @@ svg("03_canli_rulo.svg", live, "Rulo sırasında canlı görüntü: film etiketi
 # ---------------------------------------------------------------- 4. roll finished (darkroom red)
 end = dark() + menu("Rulo bitti — 36 / 36", [
     ("R0012 · Portre filmi · push +1", "", "dim"), ("36 kare · 14:02 – 16:47", "", "dim"),
-    ("Yeni rulo yükle", "›", "sel"), ("Aynı filmle yeni rulo", "›"), ("Kamera ayarlarına dön", "›"),
+    ("Yeni rulo yükle", "›", "sel"), ("Aynı filmle yeni rulo", "›"), ("Ayarları sıfırla", "›"),
     ("Rulo kaydı: DARKROOM/ROLLS.CSV", "", "dim")], red=True, hint="● seç   (kartta kareler DCIM'de, JPEG)", dim="#9a3a32")
 svg("04_rulo_bitti.svg", end, "Rulo bitti: karanlık oda kırmızısı, özet ve sonraki adım")
+
+# ---------------------------------------------------------------- 4b. unlimited roll counter (no end)
+live2 = scene()
+live2 += '<rect x="8" y="8" width="300" height="62" fill="#000" fill-opacity="0.56"/>'
+live2 += text(18, 33, "SERT MONO 400", 20, TXT) + text(18, 60, "R0013 · sınırsız rulo", 18, DIM)
+live2 += '<rect x="500" y="372" width="128" height="96" rx="10" fill="#000" fill-opacity="0.78" stroke="#555"/>'
+live2 += text(564, 434, "47", 52, ACC, "middle", "700") + text(564, 458, "kare", 15, DIM, "middle")
+svg("03b_sinirsiz_rulo.svg", live2, "Sınırsız rulo: sayaç yalnızca çekilen kareyi sayar")
 
 # ---------------------------------------------------------------- 5. early unload confirmation
 svg("05_erken_bitir.svg", scene() + menu("Ruloyu erken bitir?", [
@@ -146,4 +154,10 @@ for row in range(6):
 cs += text(30, 446, "R0012  ·  PORTRE 400 push +1  ·  2026-12-08  ·  30 / 36 kare", 16, "#222")
 cs += text(30, 468, "darkroom_contact.py → DARKROOM/R0012/contact.jpg (laptopta üretilir)", 13, "#666")
 svg("06_kontak_baski.svg", cs, "Kontak baskı: laptop aracının çıktısı")
+# ---------------------------------------------------------------- 7. roll settings (Ayarlar)
+svg("07_rulo_ayarlari.svg", scene() + menu("Rulo ayarları", [
+    ("Kör çekimde PLAY", "‹ Engelle ›", "sel"), ("Varsayılan rulo uzunluğu", "Sınırsız"),
+    ("Varsayılan kör çekim", "Açık"), ("Son kullanılanlar rafı", "5 film"),
+    ("Rulo bitince", "Son film kalsın"), ("Ayarları sıfırla", "›")],
+    hint="PLAY: Engelle / İzin ver (kayda \u201cizlendi\u201d)"), "Rulo ayarları: PLAY, varsayılanlar, sıfırla")
 print("ok")
