@@ -1,0 +1,1 @@
+{"method":"GET","path":"/api/thumb","query":"file=../DARKROOM/ROLL","body":null,"auth":true,"status":400,"response":{"error":"bad file name"}}

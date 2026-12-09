@@ -4,6 +4,48 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
+## 0.5.3 — 2026-12-09
+
+HUD durum simgeleri, çalışan sekansta kare sayacı, uzaktan API'nin kamerasız kalanı. Kamerada denenmedi ⚠.
+
+- **Sekans sayacı:** çalışırken büyük sayı artık adımı değil kareyi sayar. Bulb, interval, focus stack ve bracketing
+  kare başına birden çok adım kullanır (bekleme, ölçüm, odak kaydırma…); 5 pozlamalık bulb'da 2. pozlama "3 / 9"
+  yerine "2 / 5" görünür (`Sequencer.Framed`, `Sequencer.counter`)
+
+Durum simgeleri (prd/10 D-9). Kamerada denenmedi ⚠.
+
+- **HUD durum simgeleri:** sağ üstte, kendi basit vektör çizimimizle (Sony simgesi ya da bitmap yok): bulb sayacı
+  (tutulan pozlamada geçen / ayarlı süre, dolan daire), odak (MF; AF arıyor / kilitli / başarısız), ısı uyarısı, kart
+  (kalan kare, yazma işareti, kart yok / dolu), pil (%). Bilinmeyen değer gizli; acil durumlar kırmızı yanıp söner,
+  kırmızı gece arayüzünde hepsi kırmızı tonlarında. DISP ve temiz HDMI simgeleri de gizler
+- **Kurallar `core/StatusIcons`'ta** (saf Java): sıra, seviye (normal / iyi / uyarı / alarm), yanıp sönme, metin
+  (iki dilde), kalan kare tahmini (`storage-fmt`'e göre kare başına bayt ⚠), bulb ayarlı süreyi 5 sn aşınca alarm.
+  `BulbTimer` bulb adımında başlar, kare gelince ya da durdurulunca biter
+- **Kaynaklar:** kart `Environment` + `StatFs` ile (`platform/CardStatus`, Android API 1) ⚠, yazma işareti bizim
+  kart yazıcımızın kuyruğu (`CardWriter.busy`), pil mevcut pil yayınından, MF `focus-mode` parametresinden
+  (`CameraBackend.readStatus`, yalnız menü açıkken ve sekans dışında okunur). AF durumu ve ısı için yeni Sony
+  çağrısı eklenmedi ⚠: bu simgeler kaynak gelene kadar gizli
+- README örnek ekranları: canlı görüntüde MF, kart, pil; "Sekans çalışırken" artık bulb sayacını gösteriyor
+  (`app/tools/mkscreens.py`)
+- Testler: `CoreTests` +4 (`testStatusIconsHiddenWhenUnknown`, `testStatusIconsOrderAndText`,
+  `testStatusIconsUrgentRules`, `testStatusIconsHelpers`); `ModeTests` bulb testleri sayacı da kontrol ediyor
+
+Uzaktan API'nin kamerasız kalanı (prd/10 §3, D-1). Şartname sürümü 1 kalır: eklemeler `caps` ile duyurulur, eski
+okuyucu bilmediği alanı ve olayı atlar. Kameradaki sunucu ve olayların kamera tarafı hâlâ cihaz ister ⚠.
+
+- **Küçük resim:** `GET /api/thumb?file=<DCF adı>` resmin küçük resmini JPEG bayt olarak verir (`image/jpeg`).
+  `core/EmbeddedJpeg` RAW'ın (TIFF IFD zinciri, SubIFD) ya da JPEG'in Exif bölümündeki en küçük gömülü JPEG'i bulur.
+  Geçersiz ad `400`, kartta olmayan resim ya da küçük resmi olmayan dosya `404`. `/api/screennail` ayrıldı, cihaz
+  doğrulanana kadar `404` (D-6)
+- **Profil uygulama:** `POST /api/recipe/apply` (`name=<profil>`) kayıtlı profili ayar paketi yükleme kurallarıyla
+  yazar: yalnız farklı anahtarlar, `Flat.restoreOrder` sırası, `storage-fmt` asla. Cevap `/api/set` gibi
+  written / unchanged / refused; gövdenin bildirmediği anahtar refused
+- **Olaylar:** `GET /api/events?since=<seq>&wait=<ms>` uzun yoklama (NanoHTTPD'de SSE pratik değil). `prop`, `shot`,
+  `contents_changed`, `roll`, `warn`; son 256 olay halkada (`core/RemoteEvents`), geride kalan istemciye
+  `reset:true`. Bekleme en çok 25 sn, saat enjekte edilir (testler sanal zamanda)
+- **Simülatör ve altın cevaplar:** sahte kamera küçük resmi test kartından okur, yazma ve çekimde olay üretir;
+  simülatör uzun yoklama için iş parçacığı havuzuyla çalışır. `docs/specs/fixtures/api` altında 9 yeni altın cevap
+
 ## 0.5.2 — 2026-12-08
 
 0.7'nin kamerasız çekirdeği. Kamerada görünen bir değişiklik yok: yeni sınıflar henüz hiçbir ekrana bağlı değil. Kameradaki HTTP sunucusu (NanoHTTPD), `BitmapRegionDecoder` ile banyo, ekranlar ve Wi-Fi cihaz

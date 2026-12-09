@@ -40,6 +40,25 @@ public final class Sequencer {
         void cleanup();
     }
 
+    /**
+     * A program whose frames take several steps (wait + shoot, shoot + shift + settle, ...). The running screen
+     * counts its frames, not its steps: {@link #counter}.
+     */
+    public abstract static class Framed implements Program {
+        private final int per;
+        protected Framed(int stepsPerFrame) { per = Math.max(1, stepsPerFrame); }
+        public final int stepsPerFrame() { return per; }
+    }
+
+    /** "3 / 9" for the running screen: frames for a {@link Framed} program, else steps. Total &lt;= 0 = endless. */
+    public static String counter(Program p, int index, int total) {
+        int per = p instanceof Framed ? ((Framed) p).stepsPerFrame() : 1;
+        int now = index / per + 1;
+        if (total <= 0) return String.valueOf(now);
+        int all = (total + per - 1) / per;
+        return Math.min(now, all) + " / " + all;
+    }
+
     public interface Listener {
         void onProgress(int index, int total, String label);
         void onFinished(boolean ok, String message);

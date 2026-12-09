@@ -371,6 +371,14 @@ public final class FakeBackend implements CameraBackend {
 
     public Map<String, String> debugParams() { return new LinkedHashMap<String, String>(params); }
 
+    /** MF from focus-mode, AF shown as locked; never hot. */
+    public void readStatus(pmca.superapp.core.StatusIcons.State s) {
+        s.focus = "manual".equals(params.get("focus-mode")) ? pmca.superapp.core.StatusIcons.Focus.MANUAL
+                : pmca.superapp.core.StatusIcons.Focus.LOCKED;
+        s.hot = Boolean.FALSE;
+        s.storageFmt = params.get("storage-fmt");
+    }
+
     public int shots() { return shots; }
 
     private void check() { if (!open) throw new IllegalStateException("camera not open"); }

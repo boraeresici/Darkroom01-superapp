@@ -19,6 +19,11 @@ public final class CardWriter {
     private static final String TAG = "SuperApp";
     private HandlerThread thread;
     private Handler handler;
+    /** Appends queued or being written (the HUD card icon's write mark). */
+    private final java.util.concurrent.atomic.AtomicInteger pending = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** True while one of our appends is queued or being written. Any thread. */
+    public boolean busy() { return pending.get() > 0; }
 
     private synchronized Handler handler() {
         if (handler == null) {
@@ -31,6 +36,7 @@ public final class CardWriter {
 
     /** relPath under the card root, e.g. "DARKROOM/LOG.CSV"; firstLineIfNew is written before text into an empty file. */
     public void append(final String relPath, final String firstLineIfNew, final String text) {
+        pending.incrementAndGet();
         handler().post(new Runnable() {
             public void run() {
                 File f = new File(Environment.getExternalStorageDirectory(), relPath);
@@ -46,6 +52,7 @@ public final class CardWriter {
                     Log.w(TAG, "card write " + relPath + ": " + e);
                 } finally {
                     if (w != null) try { w.close(); } catch (IOException ignored) {}
+                    pending.decrementAndGet();
                 }
             }
         });

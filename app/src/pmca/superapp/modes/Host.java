@@ -53,4 +53,7 @@ public interface Host {
     void setWbShiftKeys(boolean shiftKeys);
 
     void setKeepOnExit(boolean keep);
+
+    /** The bulb exposure in flight, for the HUD bulb timer icon (core/StatusIcons, prd/10 D-9). */
+    pmca.superapp.core.StatusIcons.BulbTimer bulbTimer();
 }

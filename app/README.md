@@ -1,4 +1,4 @@
-# Darkroom[01] (a6000 + a6500, tek APK)
+# Darkroom[01] SuperApp (a6000 + a6500, tek APK)
 
 Mimari ve kararlar: `../prd/00_on_kontrol.md` §3 (yerel). Atıflar: `NOTICE.md`.
 
@@ -148,3 +148,8 @@ a6000: `pmca-console install -f build/superapp.apk`. a6500: `prd/00_on_kontrol.m
 17. **Canlı kare (zebra / peaking / false color):** `CameraSequence.startPreviewSequence` JPEG kare veriyor mu
     (a6000 üç kaynakta evet, a6500 bilinmiyor)? Önizleme dizisi açıkken gövdenin kendi deklanşörü çalışıyor mu
     (uygulama S1'de durduruyor)? Maske hizası, kare süresi, `LiveAnalysis.PEAK_THRESHOLD` eşikleri. (UAT §16)
+18. **Durum simgeleri (`core/StatusIcons`, `HudView.drawIcons`):** kart durumu `Environment.getExternalStorageState()` ve
+    `StatFs` ile (`platform/CardStatus`): kart çıkarılınca / kilitliyken ne dönüyor, kalan kare tahmini
+    (`StatusIcons.BYTES_*`) gövdenin sayısına yakın mı? AF arıyor / kilitli / başarısız için
+    `CameraEx.AutoFocusDoneListener`, ısı uyarısı için `didep.Temperature` stub'da var ama henüz çağrılmıyor:
+    bu simgeler kaynak gelene kadar gizli.

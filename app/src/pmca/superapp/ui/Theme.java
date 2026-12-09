@@ -12,6 +12,19 @@ public final class Theme {
 
     private static boolean red;
 
+    /**
+     * Status icon colour (core/StatusIcons.Level). Red night UI: shades of red only, the brightest for
+     * alerts; urgency is carried by blinking there.
+     */
+    public static int status(pmca.superapp.core.StatusIcons.Level l) {
+        switch (l) {
+            case GOOD: return red ? TEXT : 0xFF40E040;
+            case WARN: return red ? TEXT : 0xFFFFC020;
+            case ALERT: return red ? 0xFFFF2020 : 0xFFFF4040;
+            default: return TEXT;
+        }
+    }
+
     public static boolean isRed() { return red; }
 
     public static void setRed(boolean on) {

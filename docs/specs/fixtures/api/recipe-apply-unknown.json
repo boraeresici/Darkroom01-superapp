@@ -1,0 +1,1 @@
+{"method":"POST","path":"/api/recipe/apply","query":null,"body":"name=Velvia","auth":true,"status":404,"response":{"error":"no such profile"}}

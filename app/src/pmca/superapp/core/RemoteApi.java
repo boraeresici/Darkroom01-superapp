@@ -14,7 +14,12 @@ import java.util.Map;
  */
 public final class RemoteApi {
     public static final int API = 1, MAX_ITEMS = 500;
-    public static final String[] CAPS = {"status", "props", "set", "capture", "profiles", "rolls", "contents"};
+    /** Longest /api/events wait; NanoHTTPD keeps one thread per open request. */
+    public static final long MAX_WAIT_MS = 25000;
+    public static final String[] CAPS = {"status", "props", "set", "capture", "profiles", "rolls", "contents",
+            "thumb", "recipe_apply", "events"};
+    /** "100MSDCF/DSC01234": DCF folder (3 digits + 5 characters) and file (4 characters + 4 digits). */
+    private static final java.util.regex.Pattern DCF = java.util.regex.Pattern.compile("[1-9][0-9]{2}[A-Za-z0-9_]{5}/[A-Za-z0-9_]{4}[0-9]{4}");
 
     /** What the API reads and does on the camera. */
     public interface Backend {
@@ -37,24 +42,59 @@ public final class RemoteApi {
         List<String> rollsCsv();
         /** Card index rows. */
         List<CardIndex.Entry> entries();
+        /** The picture's thumbnail as JPEG bytes (EmbeddedJpeg.smallest of its RAW, else its JPEG); null = none. */
+        byte[] thumb(String dcfName);
+        /** The event log the camera side adds to (prop, shot, contents_changed, roll, warn). */
+        RemoteEvents events();
     }
 
     public static final class Response {
+        public static final String JSON = "application/json; charset=utf-8", JPEG = "image/jpeg";
         public final int status;
+        /** JSON text; null for a binary answer (see data). */
         public final String body;
+        public final String contentType;
+        /** Bytes of a binary answer; null for JSON. */
+        public final byte[] data;
 
         Response(int status, Object json) {
             this.status = status;
             this.body = Json.write(json);
+            this.contentType = JSON;
+            this.data = null;
+        }
+
+        Response(String contentType, byte[] data) {
+            this.status = 200;
+            this.body = null;
+            this.contentType = contentType;
+            this.data = data;
+        }
+
+        /** What goes on the wire. */
+        public byte[] bytes() {
+            if (data != null) return data;
+            try {
+                return body.getBytes("UTF-8");
+            } catch (java.io.UnsupportedEncodingException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 
     private final Backend cam;
     private final Pairing pairing;
+    private final RemoteEvents.Clock clock;
 
     public RemoteApi(Backend cam, Pairing pairing) {
+        this(cam, pairing, RemoteEvents.SYSTEM);
+    }
+
+    /** clock: how /api/events waits (virtual in tests). */
+    public RemoteApi(Backend cam, Pairing pairing, RemoteEvents.Clock clock) {
         this.cam = cam;
         this.pairing = pairing;
+        this.clock = clock;
     }
 
     /** The discovery broadcast payload. */
@@ -69,7 +109,8 @@ public final class RemoteApi {
 
     /**
      * One request. path without host ("/api/contents"), query without '?' (may be null), body as text,
-     * auth = the Authorization header (may be null), now in ms.
+     * auth = the Authorization header (may be null), now in ms. /api/events may block for up to its wait;
+     * every other path answers at once.
      */
     public Response handle(String method, String path, String query, String body, String auth, long now) {
         String p = path == null ? "" : path;
@@ -86,6 +127,9 @@ public final class RemoteApi {
             if (p.equals("/api/action")) return post ? action(body) : notAllowed();
             if (p.equals("/api/profiles")) return get ? ok(profiles()) : notAllowed();
             if (p.equals("/api/rolls")) return get ? ok(rolls()) : notAllowed();
+            if (p.equals("/api/recipe/apply")) return post ? apply(body) : notAllowed();
+            if (p.equals("/api/thumb")) return get ? thumb(query) : notAllowed();
+            if (p.equals("/api/events")) return get ? events(query) : notAllowed();
             return get ? ok(contents(query)) : notAllowed();
         } catch (RuntimeException e) {
             return error(500, "camera error");
@@ -93,7 +137,8 @@ public final class RemoteApi {
     }
 
     private static boolean known(String p) {
-        return Arrays.asList("/api/status", "/api/props", "/api/set", "/api/action", "/api/profiles", "/api/rolls", "/api/contents").contains(p);
+        return Arrays.asList("/api/status", "/api/props", "/api/set", "/api/action", "/api/profiles", "/api/rolls", "/api/contents",
+                "/api/recipe/apply", "/api/thumb", "/api/events").contains(p);
     }
 
     // ---------------------------------------------------------------- endpoints
@@ -151,14 +196,22 @@ public final class RemoteApi {
     }
 
     private Map<String, Object> set(String body) {
-        Map<String, String> want = Flat.split(body == null ? "" : body);
+        return write(Flat.split(body == null ? "" : body), false, new LinkedHashMap<String, Object>());
+    }
+
+    /**
+     * Writes like loading a settings pack (SettingsPack.plan): only keys that differ, in Flat.restoreOrder.
+     * Keys off the white list or with a value outside allowed() are refused; with needPresent, so is a key the
+     * body does not report (a profile load skips those). Results go into m: written, unchanged, refused.
+     */
+    private Map<String, Object> write(Map<String, String> want, boolean needPresent, Map<String, Object> m) {
         Map<String, String> cur = cam.current();
         List<String> keys = SettingsPack.keys(), refused = new ArrayList<String>(), unchanged = new ArrayList<String>();
         Map<String, String> diff = new LinkedHashMap<String, String>();
         for (Map.Entry<String, String> e : want.entrySet()) {
             String k = e.getKey(), v = e.getValue();
             String[] a = cam.allowed(k);
-            if (!keys.contains(k) || (a != null && !Arrays.asList(a).contains(v))) refused.add(k);
+            if (!keys.contains(k) || (a != null && !Arrays.asList(a).contains(v)) || (needPresent && !cur.containsKey(k))) refused.add(k);
             else if (v.equals(cur.get(k))) unchanged.add(k);
             else diff.put(k, v);
         }
@@ -166,11 +219,54 @@ public final class RemoteApi {
         for (String k : Flat.restoreOrder(diff)) plan.put(k, diff.get(k));
         List<String> written = plan.isEmpty() ? new ArrayList<String>() : cam.write(plan);
         for (String k : plan.keySet()) if (!written.contains(k)) refused.add(k);
-        Map<String, Object> m = new LinkedHashMap<String, Object>();
         m.put("written", written);
         m.put("unchanged", unchanged);
         m.put("refused", refused);
         return m;
+    }
+
+    /** Body "name=<profile>": everything after "name=" is the name, as is (a name may hold ';' or '='). */
+    private Response apply(String body) {
+        String b = body == null ? "" : body;
+        while (b.endsWith("\n") || b.endsWith("\r")) b = b.substring(0, b.length() - 1);
+        if (!b.startsWith("name=") || b.length() == 5) return error(400, "no profile name");
+        String name = b.substring(5);
+        for (ProfileStore.Profile pr : cam.profiles()) {
+            if (!pr.name.equals(name)) continue;
+            Map<String, Object> m = new LinkedHashMap<String, Object>();
+            m.put("profile", pr.name);
+            return ok(write(SettingsPack.sanitize(pr.recipe.toMap()), true, m));
+        }
+        return error(404, "no such profile");
+    }
+
+    private Response thumb(String query) {
+        String name = param(query, "file");
+        if (name == null || !DCF.matcher(name).matches()) return error(400, "bad file name");
+        boolean known = false;
+        for (CardIndex.Entry e : cam.entries()) if (e.dcfName().equals(name)) { known = true; break; }
+        if (!known) return error(404, "no such picture");
+        byte[] jpeg = cam.thumb(name);
+        if (jpeg == null || jpeg.length == 0) return error(404, "no thumbnail");
+        return new Response(Response.JPEG, jpeg);
+    }
+
+    private Response events(String query) {
+        long since = -1, wait = 0;
+        try {
+            String s = param(query, "since"), w = param(query, "wait");
+            if (s != null) since = Long.parseLong(s);
+            if (w != null) wait = Long.parseLong(w);
+        } catch (NumberFormatException e) {
+            return error(400, "since and wait are numbers");
+        }
+        if ((since < 0 && param(query, "since") != null) || wait < 0) return error(400, "since and wait are 0 or more");
+        RemoteEvents.Page page = cam.events().await(since, Math.min(MAX_WAIT_MS, wait), clock);
+        Map<String, Object> m = new LinkedHashMap<String, Object>();
+        m.put("events", page.events);
+        m.put("cursor", page.cursor);
+        m.put("reset", page.reset);
+        return ok(m);
     }
 
     private Response action(String body) {
@@ -246,7 +342,8 @@ public final class RemoteApi {
 
     // ---------------------------------------------------------------- shapes
 
-    static Map<String, Object> rollJson(Roll r) {
+    /** A roll as the API shows it (also the payload of a "roll" event). */
+    public static Map<String, Object> rollJson(Roll r) {
         Map<String, Object> m = new LinkedHashMap<String, Object>();
         m.put("roll_id", r.id);
         m.put("open", true);
@@ -331,6 +428,22 @@ public final class RemoteApi {
         Map<String, Object> m = new LinkedHashMap<String, Object>();
         m.put("error", why);
         return new Response(status, m);
+    }
+
+    /** A query parameter, percent-decoded; null when absent. */
+    static String param(String query, String name) {
+        if (query == null) return null;
+        for (String part : query.split("&")) {
+            int eq = part.indexOf('=');
+            String k = eq < 0 ? part : part.substring(0, eq);
+            if (!k.equals(name)) continue;
+            try {
+                return java.net.URLDecoder.decode(eq < 0 ? "" : part.substring(eq + 1), "UTF-8");
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        return null;
     }
 
     private static boolean empty(String s) { return s == null || s.trim().length() == 0; }
