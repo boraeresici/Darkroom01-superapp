@@ -1,6 +1,7 @@
-# Darkroom[01]
+# Darkroom[01] SuperApp
 
-*Pronounced "Darkroom zero-one". Slug / CLI name: `darkroom01`. Companion app in development: Darkroom[01] Remote.*
+*Pronounced "Darkroom zero-one". On the camera the app is called **Darkroom[01]**; "SuperApp" tells it apart from
+its companion, **Darkroom[01] Remote** (in development). Slug / CLI name: `darkroom01`, package `pmca.superapp`.*
 
 > [!CAUTION]
 > **Not safe to use yet.** Development of the current feature set is complete and the project is now at the
@@ -69,7 +70,7 @@ and the plan for the small fixes other bodies need.
 
 ```mermaid
 flowchart LR
-    L["Live view<br/>grid · frame · histogram"] -- MENU --> M["Main menu<br/>Darkroom — Modes"]
+    L["Live view<br/>grid · frame · histogram"] -- MENU --> M["Main menu<br/>Darkroom[01] — Modes"]
     M -- "MENU (at root)" --> L
     M --> R["Recipe (colour)"]
     M --> P["Profiles"]
@@ -97,6 +98,28 @@ flowchart LR
 **Keys:** ▲▼ select · ◀▶ (or the control wheel / top dial) change · ● confirm · MENU back. In live view C1 toggles the
 grid, C2 cycles the frame (none → 2.39 → 16:9 → 4:5 → 1:1) and DISP hides the HUD. The shutter button stays with the
 camera even while the menu is open.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    subgraph CAM["Camera (a6000 / a6500)"]
+        APP["Darkroom[01] SuperApp<br/>recipes · sequences · rolls · develop"]
+        API["Remote API ⚠<br/>port 8080, 0.7"]
+        APP --- API
+    end
+    CARD[("Memory card<br/>DCIM/ · DARKROOM/")]
+    SPECS["docs/specs<br/>file + API specs, test fixtures"]
+    APP -- "writes pictures, ROLLS.CSV,<br/>FRAMES.CSV, profiles" --> CARD
+    CARD -- "card reader" --> PY["darkroom_contact.py<br/>contact sheets"]
+    CARD -- "card import" --> REM["Darkroom[01] Remote<br/>desktop"]
+    API -. "Wi-Fi, paired" .-> REM
+    SPECS -. "tested against" .-> APP
+    SPECS -. "tested against" .-> REM
+```
+
+The two apps share specs, not code. The camera app never needs the Remote: everything it records is plain files on
+the card. ⚠ The API is written and tested on a laptop (`app/test/sim.sh`), not yet served on the camera.
 
 ## Features
 
@@ -141,6 +164,17 @@ On a laptop, `app/tools/darkroom_contact.py` turns that log and the DCIM folder 
 contact sheet; the originals are never changed. The shelf, roll screens and meter needle come after the camera tests.
 The card files are documented in [docs/specs](docs/specs/README.md) so other programs can read them too, with a
 small test card that the Java code, `darkroom_contact.py` and the companion app are all tested against.
+
+**Develop and remote access (groundwork, 0.5.2):** the core of two 0.7 features is in and tested, with no screens and
+no network yet:
+- **Develop:** a film `.cube` LUT (at a chosen strength) and seeded grain applied to a finished JPEG, written as a
+  copy (`_D`); the original is never changed. The LUTs are your own files in `DARKROOM/LUTS/` on the card. The pixel
+  rules are in [docs/specs/develop.md](docs/specs/develop.md), so Darkroom[01] Remote develops a picture exactly
+  like the camera does.
+- **Remote API:** a small HTTP API on the camera (status, settings, shutter, profiles, rolls, pictures), paired with
+  a 6-digit code shown on the screen. It can only change the same settings a settings pack holds, and never formats
+  the card. Spec: [docs/specs/remote-api.md](docs/specs/remote-api.md). Until it runs on the camera, `app/test/sim.sh`
+  serves it on a laptop with a pretend camera.
 
 ### Sequences
 
@@ -342,6 +376,7 @@ warning at the top).
 cd app
 ./build.sh test      # JVM tests + build + checks → build/superapp.apk and build/darkroom01-<version>.apk
 ./build.sh dist      # the same, then copies the APK to dist/darkroom01-<version>.apk with its SHA-256
+./test/sim.sh 8080   # the remote API on this laptop with a pretend camera (curl http://127.0.0.1:8080/api/system)
 ```
 
 - **Sony API stub:** the build compiles against `scalar-common-stub.jar`, taken from firmware analysis and kept out
@@ -355,7 +390,7 @@ cd app
 ## Repository layout
 
 ```
-app/          the app: src/, test/, tools/ (apicheck, verify, lut_fit, darkroom_contact, mkcard, mkscreens, mkmocks), licenses/, build.sh
+app/          the app: src/, test/ (JVM tests, API simulator), tools/ (apicheck, verify, lut_fit, darkroom_contact, mkcard, mkscreens, mkmocks), licenses/, build.sh
 dist/         the test build of the current version (APK + SHA256SUMS)
 docs/BODIES.md  body checklist: other PMCA bodies, install routes, hidden features, fix plan
 docs/specs/   card file specs (rolls, frame marks, film info, content item, develop, remote API) + shared test fixtures
@@ -386,5 +421,5 @@ test builds in `dist/` are not stable releases. Camera test results are added to
   and others) keep their own copyright notices: they are credited in [app/NOTICE.md](app/NOTICE.md), with their
   license texts in `app/licenses/`. No GPL-licensed code is used.
 - Other products with "Darkroom" in their name exist (for example an iOS photo editor, and HNGSeries' "Darkrooms"
-  film-simulation app). Darkroom[01] has no relation to them. Film and brand names used to describe a look belong
+  film-simulation app). Darkroom[01] SuperApp has no relation to them. Film and brand names used to describe a look belong
   to their owners; no affiliation is implied.
