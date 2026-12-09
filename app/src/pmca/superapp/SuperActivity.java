@@ -425,7 +425,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         menu.toast(msg, 2500);
     }
 
-    public void run(String title, Sequencer.Program program, long stepTimeoutMs, boolean dimScreen) {
+    public void run(String title, final Sequencer.Program program, long stepTimeoutMs, boolean dimScreen) {
         final String t = title;
         assist.setPaused(LiveAssist.PAUSE_SEQUENCE, true);
         if (!assist.awaitStopped(ASSIST_STOP_WAIT_MS)) Log.w(TAG, "live assist did not stop before the sequence");
@@ -434,7 +434,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         Platform.setAutoPowerOff(this, false);
         seq.stepTimeout(stepTimeoutMs).start(program, new Sequencer.Listener() {
             public void onProgress(int index, int total, String label) {
-                hud.setBig(total > 0 ? (Math.min(index + 1, total) + " / " + total) : String.valueOf(index + 1),
+                hud.setBig(Sequencer.counter(program, index, total),
                         t + " · " + label + "   (" + Strings.RUNNING_HINT + ")");
             }
             public void onFinished(boolean ok, String message) {

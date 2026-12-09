@@ -98,6 +98,31 @@ public final class CoreTests {
         ok(new Recipe().isEmpty(), "empty");
     }
 
+    static void testSequencerCounterCountsFrames() {
+        Sequencer.Program plain = new Sequencer.Program() {
+            public Sequencer.Step next(int i) { return null; }
+            public int total() { return 3; }
+            public void cleanup() {}
+        };
+        eq("2 / 3", Sequencer.counter(plain, 1, 3), "plain program counts steps");
+        Sequencer.Framed bulb = new Sequencer.Framed(2) {   // exposure, gap, exposure, ... (2n - 1 steps)
+            public Sequencer.Step next(int i) { return null; }
+            public int total() { return 9; }
+            public void cleanup() {}
+        };
+        eq("1 / 5", Sequencer.counter(bulb, 0, 9), "first exposure");
+        eq("1 / 5", Sequencer.counter(bulb, 1, 9), "gap after it");
+        eq("3 / 5", Sequencer.counter(bulb, 4, 9), "third exposure");
+        eq("5 / 5", Sequencer.counter(bulb, 8, 9), "last exposure");
+        eq("5 / 5", Sequencer.counter(bulb, 12, 9), "never past the end");
+        eq("4", Sequencer.counter(bulb, 6, -1), "endless: frame number only");
+        eq("2 / 4", Sequencer.counter(new Sequencer.Framed(3) {   // focus stack: 3n - 2 steps
+            public Sequencer.Step next(int i) { return null; }
+            public int total() { return 10; }
+            public void cleanup() {}
+        }, 3, 10), "focus stack second frame");
+    }
+
     static void testRecipeIgnoresJunk() {
         Recipe r = Recipe.parse("contrast=abc;saturation=2;=x;foo;whitebalance=");
         eq(null, r.contrast, "bad int dropped");

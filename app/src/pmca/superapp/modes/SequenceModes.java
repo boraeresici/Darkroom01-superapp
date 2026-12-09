@@ -179,7 +179,7 @@ final class SequenceModes {
         final int per = holy ? 3 : 2; // wait, [ramp], shoot
         // The wait step may last until the start time (up to a day) or a LENR-raised interval.
         long timeout = Math.max(3 * iv, atMin >= 0 ? StartTime.DAY_MS : delay) + 60000;
-        ShotGuard.run(h, holy ? "Interval + Holy Grail" : "Interval", new Sequencer.Program() {
+        ShotGuard.run(h, holy ? "Interval + Holy Grail" : "Interval", new Sequencer.Framed(per) {
             long t0 = -1, ivRun = iv;
             HolyGrail hg;
             IntervalLog log;
@@ -312,7 +312,7 @@ final class SequenceModes {
             cam.write(m);
             h.settingsWritten();
         }
-        ShotGuard.run(h, "Focus stack", new Sequencer.Program() {
+        ShotGuard.run(h, "Focus stack", new Sequencer.Framed(3) {
             boolean endReached;
             public Sequencer.Step next(int i) {
                 int k = i / 3;
@@ -382,7 +382,7 @@ final class SequenceModes {
         final float idxPerThird = (1f / 3f) / (c.expCompStep > 0 ? c.expCompStep : 1f / 3f);
         final int baseEv = shutter ? 0 : cam.getExposureCompensation();
         if (!shutter && !c.expComp.ok()) { h.toast(Lang.t("Exposure compensation not supported", "Pozlama telafisi desteklenmiyor")); return; }
-        ShotGuard.run(h, "Bracket", new Sequencer.Program() {
+        ShotGuard.run(h, "Bracket", new Sequencer.Framed(3) {
             int applied; // shutter method: thirds currently applied (+ = longer)
             public Sequencer.Step next(int i) {
                 int k = i / 3;
@@ -438,7 +438,7 @@ final class SequenceModes {
         }
         final long ms = BULB_S[buDur] * 1000L, gap = GAP_S[buGap] * 1000L;
         final int reps = BULB_REPEAT[buRepeat];
-        ShotGuard.run(h, "Bulb", new Sequencer.Program() {
+        ShotGuard.run(h, "Bulb", new Sequencer.Framed(2) {
             public Sequencer.Step next(int i) {
                 int k = i / 2;
                 if (reps > 0 && k >= reps) return null;
