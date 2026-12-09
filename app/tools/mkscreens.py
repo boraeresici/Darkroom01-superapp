@@ -135,11 +135,11 @@ svg("interval.svg", scene() + menu("Interval / time-lapse", [
     ("Holy Grail", "Açık"), ("Holy Grail maks. ISO", "3200"), ("Toplam süre", "sınırsız", "dim"),
     ("Ekranı karart", "Kapalı"), ("Başlat", "›")]), "Interval menüsü, Holy Grail açık")
 
-# 4. running: bulb timer, 2nd of 5 exposures (steps count the gaps too: 3 / 9)
+# 4. running: bulb timer, 2nd of 5 exposures (the counter counts frames: 2 / 5)
 run = ('<rect x="8" y="8" width="200" height="34" fill="#000" fill-opacity="0.56"/>'
        '<text x="18" y="32" font-size="20" fill="#fff">ILCE-6000 · Bulb</text>'
        f'<rect y="168" width="{W}" height="144" fill="#000" fill-opacity="0.56"/>'
-       f'<text x="{W/2}" y="262" font-size="69" font-weight="700" fill="#FF8C1A" text-anchor="middle">3 / 9</text>'
+       f'<text x="{W/2}" y="262" font-size="69" font-weight="700" fill="#FF8C1A" text-anchor="middle">2 / 5</text>'
        f'<text x="{W/2}" y="296" font-size="18" fill="#fff" text-anchor="middle">Bulb · pozlama 2 · 02:00  (MENU / ● : durdur)</text>')
 run += icons([("BULB", "NORMAL", "1:24 / 2:00", 0.7, ""), ("CARD", "NORMAL", "412", -1, "write"),
               ("BATTERY", "WARN", "22%", 0.22, "")], 208)

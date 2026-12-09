@@ -4,7 +4,13 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
-## Yayımlanmamış
+## 0.5.3 — 2026-12-09
+
+HUD durum simgeleri, çalışan sekansta kare sayacı, uzaktan API'nin kamerasız kalanı. Kamerada denenmedi ⚠.
+
+- **Sekans sayacı:** çalışırken büyük sayı artık adımı değil kareyi sayar. Bulb, interval, focus stack ve bracketing
+  kare başına birden çok adım kullanır (bekleme, ölçüm, odak kaydırma…); 5 pozlamalık bulb'da 2. pozlama "3 / 9"
+  yerine "2 / 5" görünür (`Sequencer.Framed`, `Sequencer.counter`)
 
 Durum simgeleri (prd/10 D-9). Kamerada denenmedi ⚠.
 

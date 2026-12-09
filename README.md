@@ -18,7 +18,7 @@ its companion, **Darkroom[01] Remote** (in development). Slug / CLI name: `darkr
 bulb timer, an astro helper, clean HDMI and a HUD. It runs on PlayMemories Camera Apps / OpenMemories and brings
 together what the camera's own menus lack or do only halfway.
 
-> **Status:** 0.5.2 test build ([`dist/darkroom01-0.5.2.apk`](dist/)). The code and its JVM tests are done; **nothing
+> **Status:** 0.5.3 test build ([`dist/darkroom01-0.5.3.apk`](dist/)). The code and its JVM tests are done; **nothing
 > has run on a camera yet.** Everything marked ⚠ is waiting for verification on the body.
 
 <table>
@@ -165,7 +165,7 @@ contact sheet; the originals are never changed. The shelf, roll screens and mete
 The card files are documented in [docs/specs](docs/specs/README.md) so other programs can read them too, with a
 small test card that the Java code, `darkroom_contact.py` and the companion app are all tested against.
 
-**Develop and remote access (groundwork, 0.5.2):** the core of two 0.7 features is in and tested, with no screens and
+**Develop and remote access (groundwork, 0.5.2–0.5.3):** the core of two 0.7 features is in and tested, with no screens and
 no network yet:
 - **Develop:** a film `.cube` LUT (at a chosen strength) and seeded grain applied to a finished JPEG, written as a
   copy (`_D`); the original is never changed. The LUTs are your own files in `DARKROOM/LUTS/` on the card. The pixel
@@ -305,12 +305,12 @@ The ready-made APK of the current version is in [`dist/`](dist/):
 
 | File | |
 |---|---|
-| `dist/darkroom01-0.5.2.apk` | Darkroom[01] 0.5.2, package `pmca.superapp`, v1-signed |
+| `dist/darkroom01-0.5.3.apk` | Darkroom[01] 0.5.3, package `pmca.superapp`, v1-signed |
 | `dist/SHA256SUMS` | Checksum: `shasum -a 256 -c SHA256SUMS` inside `dist/` |
 
 Before installing, read the warning at the top. Use a card with nothing you need on it, and keep a spare battery.
 
-- **a6000** (firmware 3.21): `pmca-console install -f dist/darkroom01-0.5.2.apk` over USB
+- **a6000** (firmware 3.21): `pmca-console install -f dist/darkroom01-0.5.3.apk` over USB
   ([Sony-PMCA-RE](https://github.com/ma1co/Sony-PMCA-RE)).
 - **a6500** (firmware 1.06): the plain USB installer is closed on this firmware. The path read from the
   Sony-PMCA-RE source, **not tried yet**:
@@ -369,7 +369,7 @@ warning at the top).
 
 | | |
 |---|---|
-| Darkroom[01] | **0.5.2** test build, not camera-tested (`VERSION`). History: [CHANGELOG.md](CHANGELOG.md) |
+| Darkroom[01] | **0.5.3** test build, not camera-tested (`VERSION`). History: [CHANGELOG.md](CHANGELOG.md) |
 | Package | `pmca.superapp` (unchanged, so updates install over earlier versions) |
 | a6000 | firmware 3.21, Android 2.3.7 / API 10, install with `pmca-console install` |
 | a6500 | firmware 1.06, Android 4.1.2 / API 16, install through `pmca-console updatershell` |
