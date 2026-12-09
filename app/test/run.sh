@@ -32,4 +32,4 @@ python3 -I "$APP/tools/darkroom_contact.py" --selftest
 echo "== mkcard check (docs/specs/fixtures)"
 python3 -I "$APP/tools/mkcard.py" --check "$APP/../docs/specs/fixtures"
 echo "== remote API fixtures (docs/specs/fixtures/api)"
-"$JDK_BIN/java" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.ApiFixtures --check "$APP/../docs/specs/fixtures/api"
+"$JDK_BIN/java" -Dspecs.dir="$APP/../docs/specs" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.ApiFixtures --check "$APP/../docs/specs/fixtures/api"

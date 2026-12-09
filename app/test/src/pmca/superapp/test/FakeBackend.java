@@ -1,13 +1,17 @@
 package pmca.superapp.test;
 
 import pmca.superapp.core.CardIndex;
+import pmca.superapp.core.EmbeddedJpeg;
 import pmca.superapp.core.FilmMeta;
 import pmca.superapp.core.Flat;
 import pmca.superapp.core.ProfileStore;
 import pmca.superapp.core.Recipe;
 import pmca.superapp.core.RemoteApi;
+import pmca.superapp.core.RemoteEvents;
 import pmca.superapp.core.Roll;
 
+import java.io.File;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -17,6 +21,9 @@ import java.util.Map;
 /**
  * A pretend camera behind the remote API, with the same pictures and rolls as the shared test card
  * (docs/specs/fixtures/card). Used by CoreTests, ApiFixtures (golden responses for Remote) and ApiSimulator.
+ * Thumbnails come from the card's files (the card folder from -Dspecs.dir, else docs/specs relative to the
+ * working directory). Writes add "prop" events; a capture adds "shot", "contents_changed" and "roll";
+ * a full roll and a low battery add "warn".
  */
 public final class FakeBackend implements RemoteApi.Backend {
     public final Map<String, String> params = Flat.split(
@@ -27,6 +34,10 @@ public final class FakeBackend implements RemoteApi.Backend {
     public Roll open;
     /** Keys whose write fails (to test "refused"). */
     public final List<String> failing = new ArrayList<String>();
+    public final RemoteEvents events = new RemoteEvents();
+    public int battery = 80;
+    /** The test card (docs/specs/fixtures/card); null when it cannot be found. */
+    public final File card = findCard();
 
     public FakeBackend() {
         int[][] shots = {{100, 9995, 1, 1}, {100, 9996, 1, 0}, {100, 9997, 1, 1}, {100, 9998, 1, 0}, {100, 9999, 1, 1},
@@ -44,7 +55,13 @@ public final class FakeBackend implements RemoteApi.Backend {
     public String model() { return "ILCE-6500"; }
     public String version() { return "0.0.0-sim"; }
     public String mode() { return "P"; }
-    public int battery() { return 80; }
+    public int battery() { return battery; }
+
+    /** Changes the battery level; at 10 % or less it warns once on the way down. */
+    public void setBattery(int level) {
+        if (level <= 10 && battery > 10) events.add(RemoteEvents.WARN, "code", "battery_low", "text", "Battery " + level + " %");
+        battery = level;
+    }
     public Map<String, String> current() { return new LinkedHashMap<String, String>(params); }
 
     public String[] allowed(String key) {
@@ -61,6 +78,7 @@ public final class FakeBackend implements RemoteApi.Backend {
             if (failing.contains(e.getKey())) continue;
             params.put(e.getKey(), e.getValue());
             done.add(e.getKey());
+            events.add(RemoteEvents.PROP, "key", e.getKey(), "value", e.getValue());
         }
         return done;
     }
@@ -68,9 +86,14 @@ public final class FakeBackend implements RemoteApi.Backend {
     public boolean capture() {
         CardIndex.Entry last = entries.get(entries.size() - 1);
         add(last.folder, last.file + 1, true, true);
+        CardIndex.Entry shot = entries.get(entries.size() - 1);
+        events.add(RemoteEvents.SHOT, "name", shot.dcfName(), "rec_order", shot.recOrder);
+        events.add(RemoteEvents.CONTENTS_CHANGED, "cursor", shot.recOrder);
         if (open != null) {
             open.onFrame();
-            open.lastFile = entries.get(entries.size() - 1).dcfName();
+            open.lastFile = shot.dcfName();
+            events.add(RemoteEvents.ROLL, "roll", RemoteApi.rollJson(open));
+            if (open.full()) events.add(RemoteEvents.WARN, "code", "roll_full", "text", "Roll " + open.id + " is full");
         }
         return true;
     }
@@ -93,4 +116,33 @@ public final class FakeBackend implements RemoteApi.Backend {
     }
 
     public List<CardIndex.Entry> entries() { return entries; }
+
+    /** The smallest JPEG embedded in the card's RAW, else in its JPEG (Exif thumbnail); null when neither has one. */
+    public byte[] thumb(String dcfName) {
+        if (card == null) return null;
+        for (String ext : new String[] {".ARW", ".JPG"}) {
+            File f = new File(card, "DCIM/" + dcfName + ext);
+            if (!f.isFile()) continue;
+            try {
+                byte[] d = Files.readAllBytes(f.toPath());
+                EmbeddedJpeg t = EmbeddedJpeg.smallest(d);
+                if (t != null) return t.bytes(d);
+            } catch (java.io.IOException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    public RemoteEvents events() { return events; }
+
+    private static File findCard() {
+        String dir = System.getProperty("specs.dir");
+        String[] tries = dir != null ? new String[] {dir} : new String[] {"docs/specs", "../docs/specs", "../../docs/specs"};
+        for (String t : tries) {
+            File c = new File(t, "fixtures/card");
+            if (new File(c, "DCIM").isDirectory()) return c;
+        }
+        return null;
+    }
 }

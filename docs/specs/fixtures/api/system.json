@@ -1,1 +1,1 @@
-{"method":"GET","path":"/api/system","query":null,"body":null,"auth":false,"status":200,"response":{"api":1,"app":"darkroom01","ver":"0.0.0-sim","model":"ILCE-6500","caps":["status","props","set","capture","profiles","rolls","contents"]}}
+{"method":"GET","path":"/api/system","query":null,"body":null,"auth":false,"status":200,"response":{"api":1,"app":"darkroom01","ver":"0.0.0-sim","model":"ILCE-6500","caps":["status","props","set","capture","profiles","rolls","contents","thumb","recipe_apply","events"]}}

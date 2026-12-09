@@ -4,6 +4,24 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
+## Yayımlanmamış
+
+Uzaktan API'nin kamerasız kalanı (prd/10 §3, D-1). Şartname sürümü 1 kalır: eklemeler `caps` ile duyurulur, eski
+okuyucu bilmediği alanı ve olayı atlar. Kameradaki sunucu ve olayların kamera tarafı hâlâ cihaz ister ⚠.
+
+- **Küçük resim:** `GET /api/thumb?file=<DCF adı>` resmin küçük resmini JPEG bayt olarak verir (`image/jpeg`).
+  `core/EmbeddedJpeg` RAW'ın (TIFF IFD zinciri, SubIFD) ya da JPEG'in Exif bölümündeki en küçük gömülü JPEG'i bulur.
+  Geçersiz ad `400`, kartta olmayan resim ya da küçük resmi olmayan dosya `404`. `/api/screennail` ayrıldı, cihaz
+  doğrulanana kadar `404` (D-6)
+- **Profil uygulama:** `POST /api/recipe/apply` (`name=<profil>`) kayıtlı profili ayar paketi yükleme kurallarıyla
+  yazar: yalnız farklı anahtarlar, `Flat.restoreOrder` sırası, `storage-fmt` asla. Cevap `/api/set` gibi
+  written / unchanged / refused; gövdenin bildirmediği anahtar refused
+- **Olaylar:** `GET /api/events?since=<seq>&wait=<ms>` uzun yoklama (NanoHTTPD'de SSE pratik değil). `prop`, `shot`,
+  `contents_changed`, `roll`, `warn`; son 256 olay halkada (`core/RemoteEvents`), geride kalan istemciye
+  `reset:true`. Bekleme en çok 25 sn, saat enjekte edilir (testler sanal zamanda)
+- **Simülatör ve altın cevaplar:** sahte kamera küçük resmi test kartından okur, yazma ve çekimde olay üretir;
+  simülatör uzun yoklama için iş parçacığı havuzuyla çalışır. `docs/specs/fixtures/api` altında 9 yeni altın cevap
+
 ## 0.5.2 — 2026-12-08
 
 0.7'nin kamerasız çekirdeği. Kamerada görünen bir değişiklik yok: yeni sınıflar henüz hiçbir ekrana bağlı değil. Kameradaki HTTP sunucusu (NanoHTTPD), `BitmapRegionDecoder` ile banyo, ekranlar ve Wi-Fi cihaz
