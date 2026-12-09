@@ -442,12 +442,12 @@ final class SequenceModes {
             public Sequencer.Step next(int i) {
                 int k = i / 2;
                 if (reps > 0 && k >= reps) return null;
-                if (i % 2 == 0) return Steps.bulb(cam, ms, Lang.t("exposure ", "pozlama ") + (k + 1) + " · " + CameraMath.formatDuration(ms));
+                if (i % 2 == 0) return Steps.bulb(cam, ms, Lang.t("exposure ", "pozlama ") + (k + 1) + " · " + CameraMath.formatDuration(ms), h.bulbTimer());
                 if (reps > 0 && k == reps - 1) return null;
                 return Sequencer.delay(Lang.t("gap", "ara"), gap);
             }
             public int total() { return reps == 0 ? -1 : 2 * reps - 1; }
-            public void cleanup() { try { cam.bulbStop(); } catch (RuntimeException ignored) {} }
+            public void cleanup() { h.bulbTimer().stop(); try { cam.bulbStop(); } catch (RuntimeException ignored) {} }
         }, ms + 90000, dimScreen);
     }
 

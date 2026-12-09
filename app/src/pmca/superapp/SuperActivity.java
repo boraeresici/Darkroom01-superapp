@@ -21,6 +21,8 @@ import pmca.superapp.camera.CameraBackend;
 import pmca.superapp.core.ProfileStore;
 import pmca.superapp.core.Sequencer;
 import pmca.superapp.core.SessionGuard;
+import pmca.superapp.core.StatusIcons;
+import pmca.superapp.platform.CardStatus;
 import pmca.superapp.modes.Host;
 import pmca.superapp.modes.Modes;
 import pmca.superapp.modes.RecipeMode;
@@ -86,6 +88,20 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     private static final long SHUTTER_PAUSE_MS = 3000;
     /** Longest wait for the live-assist worker to stop its preview sequence before the camera shoots or closes. */
     private static final long ASSIST_STOP_WAIT_MS = 1500;
+    // HUD status icons (prd/10 D-9): camera fields on key / menu changes, card and battery on a slow poll.
+    private final StatusIcons.State iconState = new StatusIcons.State();
+    private final StatusIcons.BulbTimer bulbTimer = new StatusIcons.BulbTimer();
+    private String iconSig = "";
+    private int iconTicks;
+    /** Icon tick; card and battery are read every {@link #ICON_POLL_TICKS} ticks. */
+    private static final long ICON_TICK_MS = StatusIcons.BLINK_MS;
+    private static final int ICON_POLL_TICKS = 10;
+    private final Runnable iconTick = new Runnable() {
+        public void run() {
+            updateIcons(iconTicks++ % ICON_POLL_TICKS == 0);
+            handler.postDelayed(this, ICON_TICK_MS);
+        }
+    };
     private final Runnable resumeAfterShutter = new Runnable() {
         public void run() { if (assist != null) assist.setPaused(LiveAssist.PAUSE_SHUTTER, false); }
     };
@@ -190,6 +206,9 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
         updateStatus();
         updateFakePreview();
         startDisplay();
+        iconTicks = 0;
+        handler.removeCallbacks(iconTick);
+        handler.post(iconTick);
     }
 
     private void startDisplay() {
@@ -254,6 +273,7 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
     private void shutdownCamera() {
         if (cam == null) return;
         handler.removeCallbacks(resumeAfterShutter);
+        handler.removeCallbacks(iconTick);
         assist.shutdown(ASSIST_STOP_WAIT_MS); // stops the preview sequence before anything else
         if (seq.isRunning()) seq.stop();
         card.close(); // after the sequence's cleanup queued its last rows
@@ -556,13 +576,41 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
 
     /** "  ·  pil %NN" from the sticky battery broadcast (API 1); empty if unknown. */
     private String batteryText() {
+        int pct = batteryPct();
+        return pct < 0 ? "" : Lang.t("  ·  battery %", "  ·  pil %") + pct;
+    }
+
+    /** 0…100 from the sticky battery broadcast (API 1), -1 if unknown. */
+    private int batteryPct() {
         try {
             android.content.Intent b = registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
-            if (b == null) return "";
+            if (b == null) return -1;
             int level = b.getIntExtra("level", -1), scale = b.getIntExtra("scale", 100);
-            return level < 0 ? "" : Lang.t("  ·  battery %", "  ·  pil %") + (100 * level / Math.max(1, scale));
+            return level < 0 ? -1 : Math.min(100, 100 * level / Math.max(1, scale));
         } catch (RuntimeException e) {
-            return "";
+            return -1;
+        }
+    }
+
+    public StatusIcons.BulbTimer bulbTimer() { return bulbTimer; }
+
+    /**
+     * Recomputes the status icons; poll = also read the card (StatFs) and battery. No camera call here:
+     * focus / storage-fmt come from {@link #updateStatus}. Pushes to the HUD only when something changed,
+     * or every tick while an icon blinks.
+     */
+    private void updateIcons(boolean poll) {
+        if (poll) {
+            CardStatus.read(iconState);
+            iconState.battery = batteryPct();
+        }
+        iconState.writing = card.busy();
+        bulbTimer.fill(iconState, clock.now());
+        java.util.List<StatusIcons.Icon> l = StatusIcons.compute(iconState);
+        String sig = l.toString();
+        if (!sig.equals(iconSig) || StatusIcons.anyBlink(l)) {
+            iconSig = sig;
+            hud.setIcons(l);
         }
     }
 
@@ -582,6 +630,9 @@ public final class SuperActivity extends Activity implements Host, SurfaceHolder
 
     private void updateStatus() {
         if (cam == null) return;
+        // Focus mode and quality for the icons: one parameter read per key / menu change, only while the
+        // menu is open (the live assist's preview sequence is paused then) and never mid-sequence.
+        if (!seq.isRunning() && nav.isVisible()) cam.readStatus(iconState);
         Menu.Page p = nav.top();
         hud.setStatus(cam.name() + (p != null && nav.isVisible() ? "  ·  " + p.title : "")
                 + (keepOnExit() ? Lang.t("  ·  keep", "  ·  kalıcı") : ""));

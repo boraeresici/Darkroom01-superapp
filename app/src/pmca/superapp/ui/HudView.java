@@ -9,8 +9,10 @@ import android.view.View;
 
 /**
  * Overlay drawn above the live view: zebra / peaking / false colour mask (LiveAssist), rule-of-thirds
- * grid, aspect frames (2.39:1, 4:5, 1:1, 16:9), luminance histogram and status / sequence lines. It only draws on our UI layer; the camera's
- * preview itself is never modified.
+ * grid, aspect frames (2.39:1, 4:5, 1:1, 16:9), luminance histogram, status / sequence lines and the status
+ * icons (core/StatusIcons: bulb timer, focus, temperature, card, battery; top right, drawn here with plain
+ * vector shapes). It only draws on our UI layer; the camera's preview itself is never modified. DISP and
+ * clean HDMI hide this whole view, icons included.
  */
 public final class HudView extends View {
     public static final String[] FRAMES = {"-", "2.39:1", "16:9", "4:5", "1:1"};
@@ -38,6 +40,10 @@ public final class HudView extends View {
     private String big;
     private String sub;
     private final Paint levelP = new Paint();
+    private java.util.List<pmca.superapp.core.StatusIcons.Icon> icons = java.util.Collections.emptyList();
+    private final Paint iconP = new Paint();
+    private final android.graphics.Path path = new android.graphics.Path();
+    private final RectF oval = new RectF();
     private final Paint line = new Paint(), mask = new Paint(), text = new Paint(), histP = new Paint(), box = new Paint();
 
     public HudView(Context c) {
@@ -47,6 +53,13 @@ public final class HudView extends View {
         text.setAntiAlias(true);
         histP.setStyle(Paint.Style.FILL);
         box.setColor(0x90000000);
+        iconP.setAntiAlias(true);
+    }
+
+    /** Status icons to draw, left to right (core/StatusIcons.compute). */
+    public void setIcons(java.util.List<pmca.superapp.core.StatusIcons.Icon> l) {
+        icons = l == null ? java.util.Collections.<pmca.superapp.core.StatusIcons.Icon>emptyList() : l;
+        invalidate();
     }
 
     public void setHistogram(short[] y) {
@@ -114,11 +127,14 @@ public final class HudView extends View {
 
         float ts = Math.max(12f, h / 22f);
         text.setTextSize(ts);
+        float statusRight = 0;
         if (status.length() > 0) {
             float tw = text.measureText(status);
-            c.drawRect(0, 0, tw + ts, ts * 1.5f, box);
+            statusRight = tw + ts;
+            c.drawRect(0, 0, statusRight, ts * 1.5f, box);
             c.drawText(status, ts / 2, ts * 1.1f, text);
         }
+        if (!icons.isEmpty()) drawIcons(c, w, ts, statusRight);
 
         if (histogram && hist != null && hist.length > 0) {
             float hw = w * 0.28f, hh = h * 0.18f, hx = w - hw - ts / 2, hy = h - hh - ts / 2;
@@ -143,6 +159,123 @@ public final class HudView extends View {
                 float sw = text.measureText(sub);
                 c.drawText(sub, (w - sw) / 2, h * 0.61f, text);
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- status icons (prd/10 D-9)
+
+    /** Glyph width as a multiple of the glyph height (the text size). Same numbers in tools/mkscreens.py. */
+    static float glyphWidth(pmca.superapp.core.StatusIcons.Kind k) {
+        switch (k) {
+            case BATTERY: return 1.6f;
+            case CARD: return 0.8f;
+            case TEMP: return 0.5f;
+            default: return 1f;
+        }
+    }
+
+    /**
+     * Right-aligned row at the top, on the same dark box as the status line; moved one row down when it
+     * would run into the status line. Blinking icons are skipped in their dark half.
+     */
+    private void drawIcons(Canvas c, int w, float ts, float statusRight) {
+        float gap = ts * 0.3f, space = ts * 0.6f, rowH = ts * 1.5f;
+        float[] widths = new float[icons.size()];
+        float total = 0;
+        for (int i = 0; i < icons.size(); i++) {
+            pmca.superapp.core.StatusIcons.Icon ic = icons.get(i);
+            widths[i] = glyphWidth(ic.kind) * ts + (ic.text.length() > 0 ? gap + text.measureText(ic.text) : 0);
+            total += widths[i] + (i > 0 ? space : 0);
+        }
+        float right = w - ts / 2, left = right - total;
+        float top = left - ts / 2 < statusRight ? rowH : 0;
+        c.drawRect(left - ts / 2, top, w, top + rowH, box);
+        long now = android.os.SystemClock.uptimeMillis();
+        float x = left, gy = top + (rowH - ts) / 2, sw = Math.max(2f, ts / 10f);
+        for (int i = 0; i < icons.size(); i++) {
+            pmca.superapp.core.StatusIcons.Icon ic = icons.get(i);
+            if (pmca.superapp.core.StatusIcons.visible(ic, now)) {
+                int col = Theme.status(ic.level);
+                iconP.setColor(col);
+                iconP.setStrokeWidth(sw);
+                float gw = glyphWidth(ic.kind) * ts;
+                drawGlyph(c, ic, x, gy, gw, ts, sw);
+                if (ic.text.length() > 0) {
+                    text.setColor(col);
+                    c.drawText(ic.text, x + gw + gap, top + ts * 1.1f, text);
+                }
+            }
+            x += widths[i] + space;
+        }
+        text.setColor(Theme.TEXT);
+    }
+
+    /** One glyph in the box (x, y, x+gw, y+g): own simple shapes, no bitmaps. */
+    private void drawGlyph(Canvas c, pmca.superapp.core.StatusIcons.Icon ic, float x, float y, float gw, float g, float sw) {
+        Paint p = iconP;
+        float cx = x + gw / 2, cy = y + g / 2;
+        switch (ic.kind) {
+            case BULB: { // dial: outline, pie filling up with the exposure
+                float r = g / 2 - sw / 2;
+                p.setStyle(Paint.Style.STROKE);
+                c.drawCircle(cx, cy, r, p);
+                p.setStyle(Paint.Style.FILL);
+                oval.set(cx - r + sw, cy - r + sw, cx + r - sw, cy + r - sw);
+                c.drawArc(oval, -90, 360 * Math.max(0, ic.fill), true, p);
+                break;
+            }
+            case FOCUS: { // four corner brackets; locked: centre dot; failed: cross
+                float l = g * 0.3f, a = x + sw / 2, b = y + sw / 2, r = x + gw - sw / 2, d = y + g - sw / 2;
+                p.setStyle(Paint.Style.STROKE);
+                c.drawLine(a, b, a + l, b, p); c.drawLine(a, b, a, b + l, p);
+                c.drawLine(r, b, r - l, b, p); c.drawLine(r, b, r, b + l, p);
+                c.drawLine(a, d, a + l, d, p); c.drawLine(a, d, a, d - l, p);
+                c.drawLine(r, d, r - l, d, p); c.drawLine(r, d, r, d - l, p);
+                if ("LOCKED".equals(ic.variant)) {
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawCircle(cx, cy, g * 0.15f, p);
+                } else if ("FAILED".equals(ic.variant)) {
+                    float k = g * 0.18f;
+                    c.drawLine(cx - k, cy - k, cx + k, cy + k, p);
+                    c.drawLine(cx - k, cy + k, cx + k, cy - k, p);
+                }
+                break;
+            }
+            case TEMP: { // thermometer: stem outline, filled bulb and column
+                float sr = gw * 0.25f;
+                p.setStyle(Paint.Style.STROKE);
+                oval.set(cx - sr, y + sw / 2, cx + sr, y + g * 0.7f);
+                c.drawRoundRect(oval, sr, sr, p);
+                p.setStyle(Paint.Style.FILL);
+                c.drawCircle(cx, y + g * 0.78f, gw * 0.4f, p);
+                c.drawRect(cx - sw / 2, y + g * 0.25f, cx + sw / 2, y + g * 0.78f, p);
+                break;
+            }
+            case CARD: { // memory card: rectangle with the top right corner cut
+                float cut = gw * 0.35f, a = x + sw / 2, b = y + sw / 2, r = x + gw - sw / 2, d = y + g - sw / 2;
+                path.reset();
+                path.moveTo(a, d); path.lineTo(a, b); path.lineTo(r - cut, b); path.lineTo(r, b + cut); path.lineTo(r, d); path.close();
+                p.setStyle("FULL".equals(ic.variant) ? Paint.Style.FILL_AND_STROKE : Paint.Style.STROKE);
+                c.drawPath(path, p);
+                if ("NONE".equals(ic.variant)) {
+                    c.drawLine(x - sw, y + g + sw, x + gw + sw, y - sw, p);
+                } else if ("write".equals(ic.variant)) { // write mark: a filled block, like a busy lamp
+                    p.setStyle(Paint.Style.FILL);
+                    c.drawRect(x + gw * 0.3f, y + g * 0.55f, x + gw * 0.7f, y + g * 0.8f, p);
+                }
+                break;
+            }
+            case BATTERY: { // body outline, nub, bar for the charge
+                float nub = g * 0.12f, bh = g * 0.6f, b = cy - bh / 2, r = x + gw - nub;
+                p.setStyle(Paint.Style.STROKE);
+                c.drawRect(x + sw / 2, b, r, b + bh, p);
+                p.setStyle(Paint.Style.FILL);
+                c.drawRect(r, cy - bh * 0.2f, x + gw, cy + bh * 0.2f, p);
+                float in = sw * 1.5f, full = r - x - 2 * in;
+                c.drawRect(x + in, b + in, x + in + full * Math.max(0.05f, ic.fill), b + bh - in, p);
+                break;
+            }
+            default: break;
         }
     }
 

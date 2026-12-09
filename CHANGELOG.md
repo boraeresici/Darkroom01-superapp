@@ -4,6 +4,26 @@ Sürüm numarası tek kaynaktan gelir: kökteki `VERSION`. `app/AndroidManifest.
 olmalı (`app/build.sh` kontrol eder), `versionCode` her sürümde 1 artar. Biçim: MAJOR.MINOR.PATCH. Cihazda
 doğrulanana kadar 0.x.
 
+## Yayımlanmamış
+
+Durum simgeleri (prd/10 D-9). Kamerada denenmedi ⚠.
+
+- **HUD durum simgeleri:** sağ üstte, kendi basit vektör çizimimizle (Sony simgesi ya da bitmap yok): bulb sayacı
+  (tutulan pozlamada geçen / ayarlı süre, dolan daire), odak (MF; AF arıyor / kilitli / başarısız), ısı uyarısı, kart
+  (kalan kare, yazma işareti, kart yok / dolu), pil (%). Bilinmeyen değer gizli; acil durumlar kırmızı yanıp söner,
+  kırmızı gece arayüzünde hepsi kırmızı tonlarında. DISP ve temiz HDMI simgeleri de gizler
+- **Kurallar `core/StatusIcons`'ta** (saf Java): sıra, seviye (normal / iyi / uyarı / alarm), yanıp sönme, metin
+  (iki dilde), kalan kare tahmini (`storage-fmt`'e göre kare başına bayt ⚠), bulb ayarlı süreyi 5 sn aşınca alarm.
+  `BulbTimer` bulb adımında başlar, kare gelince ya da durdurulunca biter
+- **Kaynaklar:** kart `Environment` + `StatFs` ile (`platform/CardStatus`, Android API 1) ⚠, yazma işareti bizim
+  kart yazıcımızın kuyruğu (`CardWriter.busy`), pil mevcut pil yayınından, MF `focus-mode` parametresinden
+  (`CameraBackend.readStatus`, yalnız menü açıkken ve sekans dışında okunur). AF durumu ve ısı için yeni Sony
+  çağrısı eklenmedi ⚠: bu simgeler kaynak gelene kadar gizli
+- README örnek ekranları: canlı görüntüde MF, kart, pil; "Sekans çalışırken" artık bulb sayacını gösteriyor
+  (`app/tools/mkscreens.py`)
+- Testler: `CoreTests` +4 (`testStatusIconsHiddenWhenUnknown`, `testStatusIconsOrderAndText`,
+  `testStatusIconsUrgentRules`, `testStatusIconsHelpers`); `ModeTests` bulb testleri sayacı da kontrol ediyor
+
 ## 0.5.2 — 2026-12-08
 
 0.7'nin kamerasız çekirdeği. Kamerada görünen bir değişiklik yok: yeni sınıflar henüz hiçbir ekrana bağlı değil. Kameradaki HTTP sunucusu (NanoHTTPD), `BitmapRegionDecoder` ile banyo, ekranlar ve Wi-Fi cihaz

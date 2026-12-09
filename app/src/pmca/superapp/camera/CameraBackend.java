@@ -169,6 +169,16 @@ public interface CameraBackend {
     /** Stops the preview sequence that liveFrame() started. Any thread; close() calls it too. */
     void stopLiveFrames();
 
+    // ---------------------------------------------------------------- HUD status icons (prd/10 D-9)
+
+    /**
+     * Fills what the body can tell the status icons (core/StatusIcons): focus state, overheat warning and
+     * {@code storage-fmt} (for the remaining-shots estimate). Called on the UI thread after a key or menu
+     * change, never on a timer, and not while a sequence runs. A field the body cannot report is left as
+     * it is (unknown), which hides its icon. Must not throw.
+     */
+    void readStatus(pmca.superapp.core.StatusIcons.State s);
+
     // ---------------------------------------------------------------- debugging
 
     /** Sink for the diagnostics dump. begin() reaches the card before the call it names (a crash leaves its name last). */

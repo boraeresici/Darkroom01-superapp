@@ -141,6 +141,10 @@ public final class ModeTests {
         public void startBuiltinInterval(int ms, IntervalListener l) { builtinRunning = true; log.add("builtin start " + ms); l.onStarted(true); }
         public void stopBuiltinInterval() { if (builtinRunning) log.add("builtin stop t=" + clk.now()); builtinRunning = false; }
         public Map<String, String> debugParams() { return p; }
+        public void readStatus(pmca.superapp.core.StatusIcons.State s) {
+            if ("manual".equals(p.get("focus-mode"))) s.focus = pmca.superapp.core.StatusIcons.Focus.MANUAL;
+            s.storageFmt = p.get("storage-fmt");
+        }
         public void dumpCaps(DumpOut out) { out.line("mem"); }
         public byte[] liveFrame() { return null; }
         public void stopLiveFrames() {}
@@ -245,6 +249,8 @@ public final class ModeTests {
         public boolean keepOnExit() { return keep; }
         public void setKeepOnExit(boolean k) { keep = k; }
         public void setWbShiftKeys(boolean on) { cam.setWbShiftKeys(on); }
+        final pmca.superapp.core.StatusIcons.BulbTimer bulb = new pmca.superapp.core.StatusIcons.BulbTimer();
+        public pmca.superapp.core.StatusIcons.BulbTimer bulbTimer() { return bulb; }
 
         void keys(Action... as) { for (Action a : as) nav.handle(a); }
 
@@ -831,8 +837,16 @@ public final class ModeTests {
         SequenceModes.buRepeat = 2; // 3 frames
         SequenceModes.buGap = 1;    // 2 s
         SequenceModes.startBulb(h);
-        h.clk.runFor(120000);
+        pmca.superapp.core.StatusIcons.State st = new pmca.superapp.core.StatusIcons.State();
+        h.clk.runFor(4000);
+        h.bulb.fill(st, h.clk.now());
+        eq(4000L, st.bulbElapsedMs, "HUD timer runs with the exposure");
+        eq(10000L, st.bulbTotalMs, "HUD timer total");
+        h.clk.runFor(7000); // 10 s exposure ended at 10.1 s, now in the 2 s gap
+        ok(!h.bulb.active(), "HUD timer off in the gap");
+        h.clk.runFor(109000);
         eq(Arrays.asList("bulb 10000ms", "bulb 10000ms", "bulb 10000ms"), h.cam.log, "three timed exposures");
+        ok(!h.bulb.active(), "HUD timer off at the end");
         eq("ok: Tamamlandı", h.finished, "ok");
     }
 
@@ -843,8 +857,10 @@ public final class ModeTests {
         SequenceModes.startBulb(h);
         h.clk.runFor(5000);
         ok(h.cam.held, "holding");
+        ok(h.bulb.active(), "HUD timer running");
         h.seq.stop();
         ok(!h.cam.held, "released on stop");
+        ok(!h.bulb.active(), "HUD timer stopped with the sequence");
     }
 
     // ---------------------------------------------------------------- tests: P0 guards (06 §1)
