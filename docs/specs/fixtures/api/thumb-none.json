@@ -1,0 +1,1 @@
+{"method":"GET","path":"/api/thumb","query":"file=101MSDCF/DSC00002","body":null,"auth":true,"status":404,"response":{"error":"no thumbnail"}}

@@ -13,6 +13,6 @@ ANDROID_JAR="${ANDROID_JAR:-$ANDROID_SDK/platforms/android-36/android.jar}"
 OUT="$APP/build/test-classes"
 [ -f "$OUT/pmca/superapp/test/ApiSimulator.class" ] || "$APP/test/run.sh" >/dev/null
 if [ "${1:-}" = "--fixtures" ]; then
-  exec "$JDK_BIN/java" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.ApiFixtures "$APP/../docs/specs/fixtures/api"
+  exec "$JDK_BIN/java" -Dspecs.dir="$APP/../docs/specs" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.ApiFixtures "$APP/../docs/specs/fixtures/api"
 fi
-exec "$JDK_BIN/java" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.ApiSimulator "${1:-8080}"
+exec "$JDK_BIN/java" -Dspecs.dir="$APP/../docs/specs" -cp "$OUT:$ANDROID_JAR" pmca.superapp.test.ApiSimulator "${1:-8080}"

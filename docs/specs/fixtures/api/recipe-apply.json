@@ -1,0 +1,1 @@
+{"method":"POST","path":"/api/recipe/apply","query":null,"body":"name=Portrait, warm","auth":true,"status":200,"response":{"profile":"Portrait, warm","written":["color-mode","contrast","saturation"],"unchanged":[],"refused":[]}}

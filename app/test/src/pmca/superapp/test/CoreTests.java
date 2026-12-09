@@ -1600,4 +1600,160 @@ public final class CoreTests {
         t.fill(s, 5000);
         ok(!t.active() && s.bulbElapsedMs == -1, "timer stopped");
     }
+
+    static File card() {
+        return new File(System.getProperty("specs.dir", "../docs/specs"), "fixtures/card");
+    }
+
+    static void testEmbeddedJpegOnTheTestCard() throws Exception {
+        byte[] arw = java.nio.file.Files.readAllBytes(new File(card(), "DCIM/101MSDCF/DSC00001.ARW").toPath());
+        java.util.List<pmca.superapp.core.EmbeddedJpeg> all = pmca.superapp.core.EmbeddedJpeg.all(arw);
+        eq(2, all.size(), "preview and thumbnail");
+        pmca.superapp.core.EmbeddedJpeg t = pmca.superapp.core.EmbeddedJpeg.smallest(arw);
+        eq("40x27", t.width + "x" + t.height, "thumbnail = mkcard THUMB");
+        byte[] tb = t.bytes(arw);
+        ok((tb[0] & 0xFF) == 0xFF && (tb[1] & 0xFF) == 0xD8, "starts with SOI");
+        byte[] jpg = java.nio.file.Files.readAllBytes(new File(card(), "DCIM/101MSDCF/DSC00002.JPG").toPath());
+        eq(null, pmca.superapp.core.EmbeddedJpeg.smallest(jpg), "card JPEGs have no Exif thumbnail");
+        eq(0, pmca.superapp.core.EmbeddedJpeg.all(new byte[] {1, 2, 3}).size(), "junk");
+        eq(0, pmca.superapp.core.EmbeddedJpeg.all(java.util.Arrays.copyOf(arw, 60)).size(), "cut short");
+        // A JPEG with an Exif IFD1 thumbnail: SOI, APP1 "Exif" (TIFF: empty IFD0 -> IFD1 with 0x0201/0x0202), then the rest.
+        java.io.ByteArrayOutputStream tiff = new java.io.ByteArrayOutputStream();
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(8 + 6 + 2 + 24 + 4).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        b.put(new byte[] {'I', 'I', 42, 0}).putInt(8);
+        b.putShort((short) 0).putInt(14);
+        b.putShort((short) 2);
+        b.putShort((short) 0x0201).putShort((short) 4).putInt(1).putInt(44);
+        b.putShort((short) 0x0202).putShort((short) 4).putInt(1).putInt(tb.length);
+        b.putInt(0);
+        tiff.write(b.array());
+        tiff.write(tb);
+        byte[] tf = tiff.toByteArray();
+        java.io.ByteArrayOutputStream j = new java.io.ByteArrayOutputStream();
+        j.write(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE1});
+        int len = 2 + 6 + tf.length;
+        j.write(len >> 8);
+        j.write(len & 0xFF);
+        j.write(new byte[] {'E', 'x', 'i', 'f', 0, 0});
+        j.write(tf);
+        j.write(jpg, 2, jpg.length - 2);
+        byte[] withExif = j.toByteArray();
+        pmca.superapp.core.EmbeddedJpeg e = pmca.superapp.core.EmbeddedJpeg.smallest(withExif);
+        ok(e != null && java.util.Arrays.equals(tb, e.bytes(withExif)), "Exif thumbnail found");
+    }
+
+    static void testRemoteEventsRing() {
+        pmca.superapp.core.RemoteEvents ev = new pmca.superapp.core.RemoteEvents(3);
+        pmca.superapp.core.RemoteEvents.Page p = ev.since(0);
+        ok(p.events.isEmpty() && p.cursor == 0 && !p.reset, "empty log");
+        for (int i = 1; i <= 5; i++) ev.add("prop", "key", "k" + i, "value", String.valueOf(i));
+        eq(3L, ev.oldest(), "ring keeps the last 3");
+        p = ev.since(0);
+        ok(p.reset && p.events.size() == 3 && p.cursor == 5, "fell behind: reset with what is left");
+        eq("{\"seq\":3,\"type\":\"prop\",\"key\":\"k3\",\"value\":\"3\"}", Json.write(p.events.get(0)), "event shape");
+        p = ev.since(2);
+        ok(!p.reset && p.events.size() == 3, "since = oldest - 1 is not behind");
+        p = ev.since(4);
+        ok(!p.reset && p.events.size() == 1 && p.cursor == 5, "one new");
+        p = ev.since(5);
+        ok(!p.reset && p.events.isEmpty(), "up to date");
+        p = ev.since(9);
+        ok(p.reset && p.events.isEmpty() && p.cursor == 5, "ahead of the camera (app restarted)");
+        p = ev.since(-1);
+        ok(!p.reset && p.events.isEmpty() && p.cursor == 5, "from now on");
+    }
+
+    static void testRemoteEventsLongPollInVirtualTime() {
+        final pmca.superapp.core.RemoteEvents ev = new pmca.superapp.core.RemoteEvents();
+        final long[] now = {0};
+        final int[] parks = {0};
+        pmca.superapp.core.RemoteEvents.Clock idle = new pmca.superapp.core.RemoteEvents.Clock() {
+            public long now() { return now[0]; }
+
+            public void park(Object lock, long ms) { parks[0]++; now[0] += ms; }
+        };
+        pmca.superapp.core.RemoteEvents.Page p = ev.await(0, 5000, idle);
+        ok(p.events.isEmpty() && now[0] == 5000 && parks[0] == 1, "waits the whole time, then answers empty");
+        p = ev.await(0, 0, idle);
+        ok(p.events.isEmpty() && parks[0] == 1, "wait 0 answers at once");
+        pmca.superapp.core.RemoteEvents.Clock shot = new pmca.superapp.core.RemoteEvents.Clock() {
+            public long now() { return now[0]; }
+
+            public void park(Object lock, long ms) { now[0] += 700; ev.add("shot", "name", "101MSDCF/DSC00005"); }
+        };
+        p = ev.await(-1, 5000, shot);
+        ok(p.events.size() == 1 && p.cursor == 1 && now[0] == 5700, "woken by the event after 700 ms");
+        p = ev.await(0, 5000, idle);
+        ok(p.events.size() == 1 && now[0] == 5700, "an event already there: no wait");
+    }
+
+    static void testRemoteApiThumbApplyEvents() {
+        FakeBackend cam = new FakeBackend();
+        Pairing pairing = new Pairing(new java.util.Random(7));
+        final long[] now = {0};
+        RemoteApi api = new RemoteApi(cam, pairing, new pmca.superapp.core.RemoteEvents.Clock() {
+            public long now() { return now[0]; }
+
+            public void park(Object lock, long ms) { now[0] += ms; }
+        });
+        eq(401, api.handle("GET", "/api/thumb", "file=101MSDCF/DSC00001", null, null, 0).status, "thumb needs a token");
+        eq(401, api.handle("GET", "/api/events", null, null, null, 0).status, "events need a token");
+        api.handle("POST", "/api/pair", null, "code=" + pairing.newCode(0), null, 1);
+        String auth = "Bearer " + pairing.lastToken();
+        ok(api.handle("GET", "/api/system", null, null, null, 1).body.contains("\"thumb\",\"recipe_apply\",\"events\""), "caps");
+
+        RemoteApi.Response t = api.handle("GET", "/api/thumb", "file=101MSDCF%2FDSC00001", null, auth, 2);
+        eq(200, t.status, "thumb");
+        eq("image/jpeg", t.contentType, "JPEG");
+        ok(t.body == null && (t.data[0] & 0xFF) == 0xFF && (t.data[1] & 0xFF) == 0xD8, "JPEG bytes, percent-decoded name");
+        eq(java.util.Arrays.toString(t.data), java.util.Arrays.toString(t.bytes()), "bytes() = data");
+        eq(200, api.handle("GET", "/api/thumb", "file=101MSDCF/DSC00003", null, auth, 2).status, "RAW-only");
+        RemoteApi.Response none = api.handle("GET", "/api/thumb", "file=101MSDCF/DSC00002", null, auth, 2);
+        eq(404, none.status, "JPEG-only card file: no thumbnail");
+        eq("{\"error\":\"no thumbnail\"}", none.body, "why");
+        eq(404, api.handle("GET", "/api/thumb", "file=101MSDCF/DSC00099", null, auth, 2).status, "not a picture on the card");
+        for (String bad : new String[] {null, "", "file=", "file=../DARKROOM/ROLL", "file=101MSDCF/DSC00001.JPG", "file=/etc/passwd", "name=101MSDCF/DSC00001"})
+            eq(400, api.handle("GET", "/api/thumb", bad, null, auth, 2).status, "bad name " + bad);
+        eq(405, api.handle("POST", "/api/thumb", "file=101MSDCF/DSC00001", null, auth, 2).status, "thumb is GET");
+
+        cam.params.remove("saturation");
+        RemoteApi.Response ap = api.handle("POST", "/api/recipe/apply", null, "name=Portrait, warm\n", auth, 3);
+        eq("{\"profile\":\"Portrait, warm\",\"written\":[\"color-mode\",\"contrast\"],\"unchanged\":[],\"refused\":[\"saturation\"]}",
+                ap.body, "apply: differing keys in restore order, a key the body lacks is refused");
+        eq("[color-mode, contrast]", cam.writes.toString(), "only differing keys written");
+        cam.writes.clear();
+        eq("{\"profile\":\"Portrait, warm\",\"written\":[],\"unchanged\":[\"color-mode\",\"contrast\"],\"refused\":[\"saturation\"]}",
+                api.handle("POST", "/api/recipe/apply", null, "name=Portrait, warm", auth, 4).body, "twice: nothing to write");
+        eq(0, cam.writes.size(), "no writes the second time");
+        eq(404, api.handle("POST", "/api/recipe/apply", null, "name=Velvia", auth, 4).status, "unknown profile");
+        eq(400, api.handle("POST", "/api/recipe/apply", null, "name=", auth, 4).status, "empty name");
+        eq(400, api.handle("POST", "/api/recipe/apply", null, null, auth, 4).status, "no body");
+        eq(405, api.handle("GET", "/api/recipe/apply", null, null, auth, 4).status, "apply is POST");
+        cam.failing.add("contrast");
+        ok(api.handle("POST", "/api/recipe/apply", null, "name=Mono 400", auth, 4).body.endsWith("\"refused\":[\"contrast\"]}"), "failed write is refused");
+        ok(!cam.params.containsValue("raw") || "raw+jpeg".equals(cam.params.get("storage-fmt")), "quality untouched");
+
+        String all = api.handle("GET", "/api/events", "since=0", null, auth, 5).body;
+        ok(all.startsWith("{\"events\":[{\"seq\":1,\"type\":\"prop\",\"key\":\"color-mode\",\"value\":\"portrait\"}"), all);
+        ok(all.endsWith("\"cursor\":3,\"reset\":false}"), "prop events for the 3 written keys: " + all);
+        eq("{\"events\":[],\"cursor\":3,\"reset\":false}", api.handle("GET", "/api/events", null, null, auth, 5).body, "no since: from now on");
+        api.handle("POST", "/api/action", null, "capture", auth, 6);
+        String cap = api.handle("GET", "/api/events", "since=3", null, auth, 7).body;
+        ok(cap.contains("{\"seq\":4,\"type\":\"shot\",\"name\":\"101MSDCF/DSC00005\",\"rec_order\":10}")
+                && cap.contains("{\"seq\":5,\"type\":\"contents_changed\",\"cursor\":10}")
+                && cap.contains("{\"seq\":6,\"type\":\"roll\",\"roll\":{\"roll_id\":\"R0003\""), cap);
+        cam.setBattery(9);
+        cam.setBattery(8);
+        ok(api.handle("GET", "/api/events", "since=6", null, auth, 8).body.contains("{\"seq\":7,\"type\":\"warn\",\"code\":\"battery_low\",\"text\":\"Battery 9 %\"}],\"cursor\":7"), "one warning");
+        now[0] = 0;
+        eq("{\"events\":[],\"cursor\":7,\"reset\":false}", api.handle("GET", "/api/events", "since=7&wait=60000", null, auth, 9).body, "long-poll times out empty");
+        eq(RemoteApi.MAX_WAIT_MS, now[0], "wait capped");
+        ok(api.handle("GET", "/api/events", "since=70", null, auth, 9).body.endsWith("\"reset\":true}"), "ahead: reset");
+        eq(400, api.handle("GET", "/api/events", "since=x", null, auth, 9).status, "bad since");
+        eq(400, api.handle("GET", "/api/events", "since=-1", null, auth, 9).status, "negative since");
+        eq(400, api.handle("GET", "/api/events", "since=1&wait=soon", null, auth, 9).status, "bad wait");
+        eq(400, api.handle("GET", "/api/events", "since=1&wait=-5", null, auth, 9).status, "negative wait");
+        eq(405, api.handle("POST", "/api/events", null, null, auth, 9).status, "events is GET");
+        eq(404, api.handle("GET", "/api/screennail", "file=101MSDCF/DSC00001", null, auth, 9).status, "screennail reserved");
+    }
 }
