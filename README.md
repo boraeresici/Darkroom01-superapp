@@ -243,6 +243,11 @@ no network yet:
   free lines and circles, as fractions of the frame), and aspect frames (2.39:1, 16:9, 4:5, 1:1).
 - Live luminance histogram.
 - Level line on the a6500 (green within ±1°).
+- **Status icons** (top right, our own simple vector shapes): bulb timer (elapsed / set time while an
+  exposure is held), MF, card (remaining shots, write mark, no card / full), battery. Hidden while the value is
+  unknown; urgent states blink in red. ⚠ The remaining shots are an estimate from the free space and the
+  quality, and how the body reports the card is still to check. ⚠ AF searching / locked / failed and the heat
+  warning are drawn but have no source yet (they need camera API calls not used so far), so they stay hidden.
 - **Red night UI** for astro work. It changes only the app's overlay, not the live view.
 
 ### Language
@@ -353,6 +358,7 @@ warning at the top).
 | Clean HDMI | ⬜ | ⬜ | |
 | Screen dimming | ⬜ | ⬜ | |
 | HUD: grid, frames, histogram | ⬜ | ⬜ | |
+| HUD status icons (bulb timer, MF, card, battery) | ⬜ | ⬜ | Remaining-shot estimate against the body's count |
 | Level line | ➖ | ⬜ | Roll unit and sign |
 | Zebra / focus peaking / false colour / EL Zone | ⬜ | ⬜ | a6500 may give no frames |
 | Settings packs (save, load) | ⬜ | ⬜ | |

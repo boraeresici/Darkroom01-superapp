@@ -32,6 +32,7 @@ import pmca.superapp.core.WbShift;
 import pmca.superapp.core.Sequencer;
 import pmca.superapp.core.SessionGuard;
 import pmca.superapp.core.SensorTable;
+import pmca.superapp.core.StatusIcons;
 import pmca.superapp.ui.KeyMap;
 import pmca.superapp.ui.Menu;
 
@@ -1500,5 +1501,103 @@ public final class CoreTests {
         GridSpec m = GridSpec.parse(many.toString());
         eq(GridSpec.MAX, m.elements.size(), "capped");
         eq(70 - GridSpec.MAX, m.skipped, "over the cap counted");
+    }
+    // ---------------------------------------------------------------- status icons (prd/10 D-9)
+
+    static void testStatusIconsHiddenWhenUnknown() {
+        StatusIcons.State s = new StatusIcons.State();
+        eq("[]", StatusIcons.compute(s).toString(), "nothing known: no icons");
+        s.card = StatusIcons.Card.OK; // mounted, free space unknown, nothing being written
+        s.focus = StatusIcons.Focus.UNKNOWN;
+        s.hot = Boolean.FALSE;
+        s.bulbTotalMs = 30000;        // a set time but no exposure held
+        eq("[]", StatusIcons.compute(s).toString(), "normal or unknown states stay hidden");
+    }
+
+    static void testStatusIconsOrderAndText() {
+        StatusIcons.State s = new StatusIcons.State();
+        s.bulbElapsedMs = 42000; s.bulbTotalMs = 120000;
+        s.focus = StatusIcons.Focus.LOCKED;
+        s.hot = Boolean.TRUE;
+        s.card = StatusIcons.Card.OK; s.freeBytes = 412L * StatusIcons.BYTES_JPEG + 5; s.storageFmt = "jpeg";
+        s.writing = true;
+        s.battery = 76;
+        List<StatusIcons.Icon> l = StatusIcons.compute(s);
+        eq("[BULB:NORMAL:0:42 / 2:00, FOCUS:GOOD:AF:LOCKED, TEMP:ALERT*:SICAK, CARD:NORMAL:412:write, BATTERY:NORMAL:76%]",
+                l.toString(), "order bulb, focus, heat, card, battery");
+        eq(0.35f, l.get(0).fill, "bulb pie");
+        eq(0.76f, l.get(4).fill, "battery bar");
+        ok(StatusIcons.anyBlink(l), "heat blinks");
+        pmca.superapp.core.Lang.set(pmca.superapp.core.Lang.EN);
+        try {
+            eq("TEMP:ALERT*:HOT", StatusIcons.compute(s).get(2).toString(), "English");
+            s.card = StatusIcons.Card.NONE;
+            eq("CARD:ALERT*:NO CARD:NONE", StatusIcons.compute(s).get(3).toString(), "English no card");
+        } finally {
+            pmca.superapp.core.Lang.set(pmca.superapp.core.Lang.TR);
+        }
+    }
+
+    static void testStatusIconsUrgentRules() {
+        StatusIcons.State s = new StatusIcons.State();
+        s.focus = StatusIcons.Focus.SEARCHING;
+        eq("[FOCUS:WARN*:AF:SEARCHING]", StatusIcons.compute(s).toString(), "searching blinks amber");
+        s.focus = StatusIcons.Focus.FAILED;
+        eq("[FOCUS:ALERT*:AF:FAILED]", StatusIcons.compute(s).toString(), "failed blinks red");
+        s.focus = StatusIcons.Focus.MANUAL;
+        eq("[FOCUS:NORMAL:MF:MANUAL]", StatusIcons.compute(s).toString(), "MF plain");
+        s.focus = null;
+        s.card = StatusIcons.Card.NONE;
+        eq("[CARD:ALERT*:KART YOK:NONE]", StatusIcons.compute(s).toString(), "no card");
+        s.card = StatusIcons.Card.FULL;
+        eq("[CARD:ALERT*:DOLU:FULL]", StatusIcons.compute(s).toString(), "full");
+        s.card = StatusIcons.Card.OK; s.storageFmt = "raw";
+        s.freeBytes = StatusIcons.BYTES_RAW - 1;
+        eq("[CARD:ALERT*:DOLU:FULL]", StatusIcons.compute(s).toString(), "not one more frame fits: full");
+        s.freeBytes = StatusIcons.LOW_SHOTS * StatusIcons.BYTES_RAW;
+        eq("[CARD:WARN:20]", StatusIcons.compute(s).toString(), "few shots: amber");
+        s.freeBytes = (StatusIcons.LOW_SHOTS + 1) * StatusIcons.BYTES_RAW;
+        eq("[CARD:NORMAL:21]", StatusIcons.compute(s).toString(), "enough shots: plain");
+        s.freeBytes = 1L << 40;
+        eq("[CARD:NORMAL:9999]", StatusIcons.compute(s).toString(), "capped at 9999");
+        s.card = StatusIcons.Card.UNKNOWN;
+        s.battery = StatusIcons.LOW_BATTERY + 1;
+        eq("[BATTERY:NORMAL:26%]", StatusIcons.compute(s).toString(), "battery fine");
+        s.battery = StatusIcons.LOW_BATTERY;
+        eq("[BATTERY:WARN:25%]", StatusIcons.compute(s).toString(), "battery low");
+        s.battery = StatusIcons.EMPTY_BATTERY;
+        eq("[BATTERY:ALERT*:10%]", StatusIcons.compute(s).toString(), "battery nearly empty");
+        s.battery = -1;
+        s.bulbTotalMs = 10000; s.bulbElapsedMs = 10000 + StatusIcons.BULB_OVERRUN_MS;
+        eq("[BULB:NORMAL:0:15 / 0:10]", StatusIcons.compute(s).toString(), "release grace");
+        s.bulbElapsedMs++;
+        eq("[BULB:ALERT*:0:15 / 0:10]", StatusIcons.compute(s).toString(), "still held long after the set time");
+        eq(1f, StatusIcons.compute(s).get(0).fill, "pie full");
+    }
+
+    static void testStatusIconsHelpers() {
+        eq(-1, StatusIcons.shotsLeft(-1, "jpeg"), "unknown free space");
+        eq(2, StatusIcons.shotsLeft(2 * StatusIcons.BYTES_RAW_JPEG, null), "unknown quality: largest frame");
+        eq(2, StatusIcons.shotsLeft(2 * StatusIcons.BYTES_RAW_JPEG, "rawjpeg"), "RAW+JPEG");
+        eq(3, StatusIcons.shotsLeft(3 * StatusIcons.BYTES_JPEG, "jpeg"), "JPEG");
+        eq("0:00", StatusIcons.clock(-5), "negative");
+        eq("0:09", StatusIcons.clock(9999), "seconds");
+        eq("12:05", StatusIcons.clock(725000), "minutes");
+        eq("1:02:03", StatusIcons.clock(3723000), "hours");
+        StatusIcons.State s = new StatusIcons.State();
+        s.hot = Boolean.TRUE; s.focus = StatusIcons.Focus.MANUAL;
+        List<StatusIcons.Icon> l = StatusIcons.compute(s);
+        ok(StatusIcons.visible(l.get(0), 0) && StatusIcons.visible(l.get(0), StatusIcons.BLINK_MS), "steady icon always shown");
+        ok(StatusIcons.visible(l.get(1), 0) && !StatusIcons.visible(l.get(1), StatusIcons.BLINK_MS)
+                && StatusIcons.visible(l.get(1), 2 * StatusIcons.BLINK_MS), "blinking icon: on, off, on");
+        StatusIcons.BulbTimer t = new StatusIcons.BulbTimer();
+        t.fill(s, 100);
+        eq(-1L, s.bulbElapsedMs, "timer idle");
+        t.start(1000, 30000);
+        t.fill(s, 4000);
+        ok(t.active() && s.bulbElapsedMs == 3000 && s.bulbTotalMs == 30000, "timer running");
+        t.stop();
+        t.fill(s, 5000);
+        ok(!t.active() && s.bulbElapsedMs == -1, "timer stopped");
     }
 }

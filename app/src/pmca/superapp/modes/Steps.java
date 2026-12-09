@@ -32,18 +32,21 @@ final class Steps {
 
     /**
      * BULB exposure of {@code ms}: hold, wait, release, then wait for the frame callback.
-     * ⚠ hold/release semantics to verify on the body (see SonyBackend.bulbStart).
+     * ⚠ hold/release semantics to verify on the body (see SonyBackend.bulbStart). {@code timer} runs
+     * from the hold until the frame callback or a stop (the HUD bulb timer icon).
      */
-    static Sequencer.Step bulb(final CameraBackend cam, final long ms, String label) {
+    static Sequencer.Step bulb(final CameraBackend cam, final long ms, String label, final pmca.superapp.core.StatusIcons.BulbTimer timer) {
         return new Sequencer.Step() {
             boolean held;
             public String label() { return label0; }
             private final String label0 = label;
             public void run(final Sequencer.Ctx ctx) {
                 held = true;
+                timer.start(ctx.now(), ms);
                 cam.bulbStart(new CameraBackend.ShotCallback() {
                     public void onShot(boolean ok) {
                         held = false;
+                        timer.stop();
                         if (ok) ctx.done(); else ctx.fail(Lang.t("exposure failed", "pozlama hatası"));
                     }
                 });
@@ -54,6 +57,7 @@ final class Steps {
                 });
             }
             public void cancel() {
+                timer.stop();
                 if (held) { held = false; try { cam.bulbStop(); } catch (RuntimeException ignored) {} }
             }
         };

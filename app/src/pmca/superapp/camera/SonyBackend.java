@@ -379,6 +379,23 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
 
     public Map<String, String> debugParams() { return Flat.split(flatten()); }
 
+    /**
+     * One getParameters() read. Only MF is known: AF searching / locked / failed would need
+     * CameraEx.AutoFocusDoneListener / AutoFocusStartListener, which are in the stub but not used or
+     * verified yet ⚠, so AF stays UNKNOWN (icon hidden). Heat: didep.Temperature exists in the stub but is
+     * not called ⚠, so {@code hot} stays null (icon hidden).
+     */
+    public void readStatus(pmca.superapp.core.StatusIcons.State s) {
+        try {
+            Camera.Parameters p = current();
+            s.focus = "manual".equals(p.get("focus-mode")) ? pmca.superapp.core.StatusIcons.Focus.MANUAL
+                    : pmca.superapp.core.StatusIcons.Focus.UNKNOWN; // ⚠ AF state needs the AF listeners
+            s.storageFmt = p.get(pmca.superapp.core.BodyQuirks.STORAGE_FMT);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "readStatus: " + e);
+        }
+    }
+
     public void dumpCaps(DumpOut out) { SonyCapsDump.dump(cam, out); }
 
     public byte[] liveFrame() { return live.frame(); }
