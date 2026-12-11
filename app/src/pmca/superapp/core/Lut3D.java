@@ -66,8 +66,13 @@ public final class Lut3D {
                 if (data == null) throw new IllegalArgumentException("data before LUT_3D_SIZE");
                 if (p.length != 3) throw new IllegalArgumentException("bad data line: " + line);
                 if (count >= n * n * n) throw new IllegalArgumentException("too many data lines");
-                double[] v = triple(new String[] {"", p[0], p[1], p[2]});
-                System.arraycopy(v, 0, data, count * 3, 3);
+                int base = count * 3;
+                for (int i = 0; i < 3; i++) {
+                    double v;
+                    try { v = Double.parseDouble(p[i]); } catch (NumberFormatException e) { throw new IllegalArgumentException("bad number " + p[i]); }
+                    if (Double.isNaN(v) || Double.isInfinite(v)) throw new IllegalArgumentException("bad number " + p[i]);
+                    data[base + i] = v;
+                }
                 count++;
             }
         }
@@ -97,17 +102,26 @@ public final class Lut3D {
 
     /** One pixel 0xRRGGBB (alpha kept) through the LUT at strength 0…100. */
     public int apply(int rgb, int strength) {
-        int[] in = {(rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255};
-        int ir = 0, ig = 0, ib = 0;
-        double fr = 0, fg = 0, fb = 0;
-        for (int c = 0; c < 3; c++) {
-            double x = (in[c] / 255.0 - dmin[c]) / (dmax[c] - dmin[c]);
-            if (x < 0) x = 0; else if (x > 1) x = 1;
-            double s = x * (n - 1);
-            int i = Math.min((int) Math.floor(s), n - 2);
-            double f = s - i;
-            if (c == 0) { ir = i; fr = f; } else if (c == 1) { ig = i; fg = f; } else { ib = i; fb = f; }
-        }
+        int rIn = (rgb >> 16) & 255, gIn = (rgb >> 8) & 255, bIn = rgb & 255;
+        double v0r = rIn / 255.0, v0g = gIn / 255.0, v0b = bIn / 255.0;
+        double xr = (v0r - dmin[0]) / (dmax[0] - dmin[0]);
+        if (xr < 0) xr = 0; else if (xr > 1) xr = 1;
+        double sr = xr * (n - 1);
+        int ir = Math.min((int) Math.floor(sr), n - 2);
+        double fr = sr - ir;
+
+        double xg = (v0g - dmin[1]) / (dmax[1] - dmin[1]);
+        if (xg < 0) xg = 0; else if (xg > 1) xg = 1;
+        double sg = xg * (n - 1);
+        int ig = Math.min((int) Math.floor(sg), n - 2);
+        double fg = sg - ig;
+
+        double xb = (v0b - dmin[2]) / (dmax[2] - dmin[2]);
+        if (xb < 0) xb = 0; else if (xb > 1) xb = 1;
+        double sb = xb * (n - 1);
+        int ib = Math.min((int) Math.floor(sb), n - 2);
+        double fb = sb - ib;
+
         double w0, w1, w2, w3;
         int e1, e2;
         int nn = n * n;
@@ -121,15 +135,23 @@ public final class Lut3D {
         int base = ir + ig * n + ib * nn;
         int p0 = base * 3, p1 = (base + e1) * 3, p2 = (base + e2) * 3, p3 = (base + 1 + n + nn) * 3;
         double k = strength / 100.0;
-        int out = rgb & 0xFF000000;
-        for (int c = 0; c < 3; c++) {
-            double lut = w0 * data[p0 + c] + w1 * data[p1 + c] + w2 * data[p2 + c] + w3 * data[p3 + c];
-            double v0 = in[c] / 255.0;
-            double v = v0 + (lut - v0) * k;
-            if (v < 0) v = 0; else if (v > 1) v = 1;
-            out |= ((int) Math.floor(v * 255.0 + 0.5)) << (16 - 8 * c);
-        }
-        return out;
+
+        double lutR = w0 * data[p0] + w1 * data[p1] + w2 * data[p2] + w3 * data[p3];
+        double vr = v0r + (lutR - v0r) * k;
+        if (vr < 0) vr = 0; else if (vr > 1) vr = 1;
+
+        double lutG = w0 * data[p0 + 1] + w1 * data[p1 + 1] + w2 * data[p2 + 1] + w3 * data[p3 + 1];
+        double vg = v0g + (lutG - v0g) * k;
+        if (vg < 0) vg = 0; else if (vg > 1) vg = 1;
+
+        double lutB = w0 * data[p0 + 2] + w1 * data[p1 + 2] + w2 * data[p2 + 2] + w3 * data[p3 + 2];
+        double vb = v0b + (lutB - v0b) * k;
+        if (vb < 0) vb = 0; else if (vb > 1) vb = 1;
+
+        return (rgb & 0xFF000000)
+                | (((int) Math.floor(vr * 255.0 + 0.5)) << 16)
+                | (((int) Math.floor(vg * 255.0 + 0.5)) << 8)
+                | ((int) Math.floor(vb * 255.0 + 0.5));
     }
 
     @Override public String toString() { return String.format(Locale.ROOT, "Lut3D(%d, \"%s\")", n, title); }

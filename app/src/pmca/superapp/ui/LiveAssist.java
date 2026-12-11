@@ -175,8 +175,8 @@ public final class LiveAssist {
                 b.recycle();
                 LiveAnalysis.analyse(px, luma, out, w, h, settings);
                 Bitmap m = Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888);
-                if (thread != me) break;
-                sink.onMask(m); // the previous mask is left to the GC: the HUD may still draw it
+                if (thread != me) { m.recycle(); break; }
+                sink.onMask(m); // HudView.setLiveMask recycles the previous mask on the UI thread
                 long ms = System.currentTimeMillis() - t0;
                 stat = w + "×" + h + ", " + ms + Lang.t(" ms/frame, ", " ms/kare, ") + (jpeg.length / 1024) + " KB";
                 long rest = FRAME_PERIOD_MS - ms;

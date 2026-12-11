@@ -6,8 +6,10 @@ import android.os.HandlerThread;
 import android.util.Log;
 
 import java.io.File;
-import java.io.FileWriter;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 
 /**
  * Appends text to a file on the card, on a background thread, opening and closing the file for
@@ -40,12 +42,12 @@ public final class CardWriter {
         handler().post(new Runnable() {
             public void run() {
                 File f = new File(Environment.getExternalStorageDirectory(), relPath);
-                FileWriter w = null;
+                Writer w = null;
                 try {
                     File dir = f.getParentFile();
                     if (dir != null) dir.mkdirs();
                     boolean isNew = !f.exists() || f.length() == 0;
-                    w = new FileWriter(f, true);
+                    w = new OutputStreamWriter(new FileOutputStream(f, true), "UTF-8");
                     if (isNew && firstLineIfNew != null) w.write(firstLineIfNew + "\n");
                     w.write(text);
                 } catch (IOException e) {

@@ -1631,15 +1631,21 @@ public final class CoreTests {
     }
 
     static void testEmbeddedJpegOnTheTestCard() throws Exception {
-        byte[] arw = java.nio.file.Files.readAllBytes(new File(card(), "DCIM/101MSDCF/DSC00001.ARW").toPath());
+        File arwFile = new File(card(), "DCIM/101MSDCF/DSC00001.ARW");
+        byte[] arw = java.nio.file.Files.readAllBytes(arwFile.toPath());
         java.util.List<pmca.superapp.core.EmbeddedJpeg> all = pmca.superapp.core.EmbeddedJpeg.all(arw);
         eq(2, all.size(), "preview and thumbnail");
         pmca.superapp.core.EmbeddedJpeg t = pmca.superapp.core.EmbeddedJpeg.smallest(arw);
         eq("40x27", t.width + "x" + t.height, "thumbnail = mkcard THUMB");
         byte[] tb = t.bytes(arw);
         ok((tb[0] & 0xFF) == 0xFF && (tb[1] & 0xFF) == 0xD8, "starts with SOI");
-        byte[] jpg = java.nio.file.Files.readAllBytes(new File(card(), "DCIM/101MSDCF/DSC00002.JPG").toPath());
+        byte[] tbFile = pmca.superapp.core.EmbeddedJpeg.readSmallest(arwFile);
+        ok(java.util.Arrays.equals(tb, tbFile), "RandomAccessFile readSmallest matches byte[]");
+        eq(2, pmca.superapp.core.EmbeddedJpeg.all(arwFile).size(), "RandomAccessFile all count");
+        File jpgFile = new File(card(), "DCIM/101MSDCF/DSC00002.JPG");
+        byte[] jpg = java.nio.file.Files.readAllBytes(jpgFile.toPath());
         eq(null, pmca.superapp.core.EmbeddedJpeg.smallest(jpg), "card JPEGs have no Exif thumbnail");
+        eq(null, pmca.superapp.core.EmbeddedJpeg.readSmallest(jpgFile), "RandomAccessFile null when no Exif thumbnail");
         eq(0, pmca.superapp.core.EmbeddedJpeg.all(new byte[] {1, 2, 3}).size(), "junk");
         eq(0, pmca.superapp.core.EmbeddedJpeg.all(java.util.Arrays.copyOf(arw, 60)).size(), "cut short");
         // A JPEG with an Exif IFD1 thumbnail: SOI, APP1 "Exif" (TIFF: empty IFD0 -> IFD1 with 0x0201/0x0202), then the rest.

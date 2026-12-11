@@ -155,10 +155,11 @@ public final class RemoteApi {
 
     private Response pair(String body, long now) {
         String code = Flat.split(body == null ? "" : body).get("code");
-        switch (pairing.pair(code, now)) {
+        Pairing.Result r = pairing.exchange(code, now);
+        switch (r.status) {
             case Pairing.OK: {
                 Map<String, Object> m = new LinkedHashMap<String, Object>();
-                m.put("token", pairing.lastToken());
+                m.put("token", r.token);
                 return ok(m);
             }
             case Pairing.LOCKED: return error(429, "locked, try again in a minute");

@@ -27,8 +27,19 @@ public final class Pairing {
         this.random = random;
     }
 
+    /** Atomic outcome of {@link #exchange(String, long)} for concurrent callers. */
+    public static final class Result {
+        public final int status;
+        public final String token;
+
+        Result(int status, String token) {
+            this.status = status;
+            this.token = token;
+        }
+    }
+
     /** A new code to show on the screen; any earlier code stops working. */
-    public String newCode(long now) {
+    public synchronized String newCode(long now) {
         int n = random.nextInt(1000000);
         StringBuilder s = new StringBuilder(String.valueOf(n));
         while (s.length() < 6) s.insert(0, '0');
@@ -38,17 +49,22 @@ public final class Pairing {
     }
 
     /** OK (token in lastToken()), WRONG, LOCKED or NO_CODE (none shown, or expired). */
-    public int pair(String given, long now) {
-        if (now < lockedUntil) return LOCKED;
-        if (code == null || now > codeUntil) { code = null; return NO_CODE; }
+    public synchronized int pair(String given, long now) {
+        return exchange(given, now).status;
+    }
+
+    /** Thread-safe pairing returning both status and the minted token atomically. */
+    public synchronized Result exchange(String given, long now) {
+        if (now < lockedUntil) return new Result(LOCKED, null);
+        if (code == null || now > codeUntil) { code = null; return new Result(NO_CODE, null); }
         if (given == null || !same(code, given.trim())) {
             if (++wrong >= MAX_WRONG) {
                 wrong = 0;
                 lockedUntil = now + LOCK_MS;
                 code = null;
-                return LOCKED;
+                return new Result(LOCKED, null);
             }
-            return WRONG;
+            return new Result(WRONG, null);
         }
         code = null;
         wrong = 0;
@@ -58,13 +74,13 @@ public final class Pairing {
         for (byte x : b) t.append(Character.forDigit((x >> 4) & 15, 16)).append(Character.forDigit(x & 15, 16));
         lastToken = t.toString();
         tokens.add(lastToken);
-        return OK;
+        return new Result(OK, lastToken);
     }
 
-    public String lastToken() { return lastToken; }
+    public synchronized String lastToken() { return lastToken; }
 
     /** "Bearer <token>" header value or a bare token. */
-    public boolean authorized(String header) {
+    public synchronized boolean authorized(String header) {
         if (header == null) return false;
         String t = header.startsWith("Bearer ") ? header.substring(7).trim() : header.trim();
         for (String k : tokens) if (same(k, t)) return true;
@@ -72,9 +88,9 @@ public final class Pairing {
     }
 
     /** "Forget remotes". */
-    public void forgetAll() { tokens.clear(); }
+    public synchronized void forgetAll() { tokens.clear(); }
 
-    public int paired() { return tokens.size(); }
+    public synchronized int paired() { return tokens.size(); }
 
     /** Constant-time compare for equal lengths. */
     private static boolean same(String a, String b) {

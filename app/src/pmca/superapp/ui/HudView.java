@@ -73,8 +73,14 @@ public final class HudView extends View {
     /**
      * LiveAssist mask (UI thread). Stretched over the whole view, the same assumption as the grid and
      * frames: the live view fills the view. ⚠ alignment to check on the body.
+     * Recycles the replaced bitmap immediately on the UI thread to avoid native heap exhaustion on API 10.
      */
-    public void setLiveMask(Bitmap m) { liveMask = m; invalidate(); }
+    public void setLiveMask(Bitmap m) {
+        Bitmap prev = liveMask;
+        liveMask = m;
+        if (prev != null && prev != m && !prev.isRecycled()) prev.recycle();
+        invalidate();
+    }
 
     public void setStatus(String s) { status = s == null ? "" : s; invalidate(); }
 

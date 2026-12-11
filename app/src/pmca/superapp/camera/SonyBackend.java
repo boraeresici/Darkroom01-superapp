@@ -224,12 +224,16 @@ public final class SonyBackend implements CameraBackend, CameraEx.ShutterListene
     }
 
     /** ShutterListener: 0 = ok, 1 = cancelled, 2 = error. */
-    public void onShutter(int status, CameraEx c) {
+    public void onShutter(final int status, CameraEx c) {
         try { cam.cancelTakePicture(); } catch (RuntimeException ignored) {}
-        ShotCallback cb = pendingShot;
+        final ShotCallback cb = pendingShot;
         pendingShot = null;
         bulbHeld = false;
-        if (cb != null) cb.onShot(status == CameraEx.ShutterListener.STATUS_OK);
+        if (cb != null) {
+            handler.post(new Runnable() {
+                public void run() { cb.onShot(status == CameraEx.ShutterListener.STATUS_OK); }
+            });
+        }
     }
 
     /**
