@@ -423,9 +423,15 @@ test builds in `dist/` are not stable releases. Camera test results are added to
 
 ## License and credits
 
-- [MIT License](LICENSE). Parts taken from other MIT-licensed projects (OM-Kamera, pmca-timelapse, OpenMemories
-  and others) keep their own copyright notices: they are credited in [app/NOTICE.md](app/NOTICE.md), with their
-  license texts in `app/licenses/`. No GPL-licensed code is used.
-- Other products with "Darkroom" in their name exist (for example an iOS photo editor, and HNGSeries' "Darkrooms"
-  film-simulation app). Darkroom[01] SuperApp has no relation to them. Film and brand names used to describe a look belong
-  to their owners; no affiliation is implied.
+- **Application code:** [GNU General Public License v3.0](LICENSE) (`GPL-3.0`). Free to use, study, modify and share;
+  any distributed derivative must remain open-source under GPL-3.0.
+- **File and API specs (`docs/specs/`):** [MIT License](docs/specs/LICENSE), kept separate from the camera app so
+  companion apps (such as Darkroom[01] Remote) and third-party scripts can implement and test against the specs and
+  fixtures without GPL copyleft obligations.
+- **Third-party code:** parts taken from MIT-licensed projects (OM-Kamera, pmca-timelapse, OpenMemories and others) keep
+  their own copyright notices and MIT license texts in [app/NOTICE.md](app/NOTICE.md) and `app/licenses/` (MIT is
+  compatible with GPL-3.0).
+- **Name and branding:** the "Darkroom[01]" name and branding are reserved by the author; forks or redistributions
+  should use a different name. Other products with "Darkroom" in their name exist (for example an iOS photo editor, and
+  HNGSeries' "Darkrooms" film-simulation app). Darkroom[01] SuperApp has no relation to them. Film and brand names used
+  to describe a look belong to their owners; no affiliation is implied.

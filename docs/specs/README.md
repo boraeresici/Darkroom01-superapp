@@ -51,3 +51,9 @@ written by `app/test/sim.sh --fixtures`.
 
 `app/tools/mkcard.py` writes the card and develop files. `app/test/run.sh` checks them with the Java classes and with
 `darkroom_contact.py`.
+
+## License
+
+Everything under `docs/specs/` (the specifications, schemas and test fixtures) is licensed under the [MIT License](LICENSE),
+separately from the GPL-3.0 camera application. Companion apps and third-party tools can implement and test against these
+specs without GPL copyleft obligations.

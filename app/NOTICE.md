@@ -1,7 +1,11 @@
 # Üçüncü taraf atıfları
 
-Darkroom[01] MIT lisanslıdır (`../LICENSE`). Aşağıdaki MIT lisanslı projelerden **kalıp ve veri** alındı (refs/ altında klonlu).
-MIT lisansı, telif satırının ve lisans metninin korunmasını ister. Kod kopyalanan projelerin tam metni `licenses/` altında
+Darkroom[01] SuperApp uygulama kodu **GNU GPL v3.0** (`../LICENSE`) lisanslıdır. Ortak dosya/API sözleşmeleri ve test
+fixture'ları (`../docs/specs/`) ise eşlikçi uygulamalarla lisans sınırını temiz tutmak için ayrı olarak **MIT**
+(`../docs/specs/LICENSE`) lisanslıdır.
+
+Aşağıdaki MIT lisanslı projelerden **kalıp ve veri** alındı (refs/ altında klonlu). MIT, GPL v3.0 ile tam uyumludur;
+telif satırının ve lisans metninin korunmasını ister. Kod kopyalanan projelerin tam metni `licenses/` altında
 (repoya girer); diğerleri için `../refs/<proje>/LICENSE*`.
 
 | Kaynak | Lisans | Ne alındı | Nerede |
@@ -17,9 +21,8 @@ MIT lisansı, telif satırının ve lisans metninin korunmasını ister. Kod kop
 | rony-x2/OM-Kamera @ c059200 — © 2026 Dennis Deutschkämer | MIT | **Kod uyarlandı:** SNTP paketi ve ofset hesabı (`CameraClock.ntp`/`readTs`/`writeTs`); el tutuşu enstantane kuralı 1/(crop × odak) ± durak (`AutoIso.limit`) | `core/Sntp.java`, `camera/CameraMath.java` |
 | rony-x2/OM-Kamera, hhb/sony-pmca-webcontrol | MIT | Kod yok, bulgu: `shiftFocusPosition` a6000'i donduruyor (OM-Kamera `Sequencer.java:1003`, webcontrol `docs/API.md:100`) | `core/BodyQuirks.java` |
 
-**Kullanılmayan:** voxivoid/recipe-lab-sony-pmca **GPL-3.0**. Kodu kopyalanırsa tüm APK GPL-3 olmak
-zorunda kalır. Bu yüzden ondan kod alınmadı; yalnızca WB kaydırma için hangi `Camera.Parameters`
-anahtarlarının kullanıldığı teyit edildi (`light-balance-for-white-balance`,
+**Kod alınmayan referans:** voxivoid/recipe-lab-sony-pmca **GPL-3.0**. Ondan kod kopyalanmadı; yalnızca WB kaydırma için
+hangi `Camera.Parameters` anahtarlarının kullanıldığı teyit edildi (`light-balance-for-white-balance`,
 `color-compensation-for-white-balance`). Bu anahtarlar zaten firmware'den çıkarılan
 `rea-datas/maps/pkeys_*.tsv` dosyasında var. Başlangıç tarifleri (`core/Recipes.java`) bizim değerlerimiz.
 
