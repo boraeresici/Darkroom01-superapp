@@ -205,6 +205,7 @@ public final class Modes {
                 return Lang.t("Use a spare card and battery; your own risk", "Yedek kart ve pille kullanın; risk sizde");
             }
         });
+        p.add(new Menu.InfoItem(Lang.t("License", "Lisans"), "GPL-3.0 (specs: MIT)"));
         p.add(new Menu.InfoItem(Lang.t("MIT code from", "MIT kod"), "OM-Kamera, pmca-timelapse, OpenMemories"));
         p.add(new Menu.InfoItem("", "BetterManual, TimeLapse, PMCA-HDMICam"));
         return p;
